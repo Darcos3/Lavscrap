@@ -24,7 +24,7 @@
     <p class="text-justify">Seleccione los elementos que desea exportar, luego seleccione el boton para continuar con el proceso.</p> 
     @section('actions')
       <br><br>
-      <button class="btn btn-success btn-sm text-uppercase" id="exp" data-toggle="modal" data-target="#expModal">Exportar productos</button>
+      {{-- <button class="btn btn-success btn-sm text-uppercase" id="exp" data-toggle="modal" data-target="#expModal">Exportar productos</button> --}}
     @endsection
   </div>
 
@@ -36,7 +36,9 @@
               <a data-toggle="tab" href="#pr"><i class="fa fa-cubes"></i> Productos</a>
           </li>
           <li>
-              <a data-toggle="tab" href="#ex"><i class="fa fa-cube"></i> Productos Seleccionados <span id='cant2'></span></a>
+              <a data-toggle="tab" href="#ex"><i class="fa fa-cube"></i> Productos Seleccionados <span id='cant2'></span>
+      <button class="btn btn-success btn-sm text-uppercase" id="exp" data-toggle="modal" data-target="#expModal">Exportar productos</button>
+              </a> 
           </li>
       </ul>
 
@@ -46,7 +48,6 @@
           <table class="table table-bordered table-sm table-compact" style="width: 100%" id="items2">
             <thead>
               <th></th>
-              {{-- <th>Imagen</th> --}}
               <th>Referencia</th>
               <th>Id</th>
               <th>Nombre</th>  
@@ -60,8 +61,8 @@
         <div class="table responsive tab-pane" id='ex'>
           <table class="table table-bordered table-sm table-compact" style="width: 100%" id="items3">
             <thead>
-              <th>Id</th>
               <th>Referencia</th>
+              <th>Id</th>
               <th>Nombre</th>  
               <th>Precio</th>  
               <th>Stock</th>  
@@ -137,7 +138,6 @@
 
 
 <script type="text/javascript">
-  $('#exp').attr('disabled', true);
   $(function () {
     function formatNumber(toFormat) {
       return toFormat.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
@@ -158,15 +158,17 @@
               return "<input type='checkbox' name='producto[]' class='producto' value='"+data+"' id='"+data+"'>";
             }
           },
-          // { 
-          //   data: 'image',
-          //   render: function(data, type, row, meta){
-          //     if( data === null ){
-          //       return '<img src="{{ asset('img/void.png') }}" class="img fluid rounded" style="width: 50px; height: 50px;">'
-          //     }
-          //   }
-          // },
-          // {data: 'image', name: 'image', orderable: false, searchable: false},
+         //{ 
+           //data: 'image',
+           //render: function(data, type, row, meta){
+            //if( data == null ){
+               //return '<img src="{{ asset('img/void.png') }}" class="img fluid rounded" style="width: 50px; height: 50px;">'
+             //}
+             //else {
+               //return `<img src="${data}" class="img fluid rounded" style="width: 50px; height: 50px;">`
+             //}
+           //}
+         //},
           {data: 'seller_sku', name: 'seller_sku'},
           {data: 'product_id', name: 'product_id', orderable: false, searchable: true},
           {data: 'name', name: 'name'},
@@ -186,6 +188,7 @@
     let arr = []
     let data = [];
     let table = $('#items3 > tbody');
+    $('#exp').removeClass('btn-success');
 
     $(document).on( 'click', '.producto', function (){
         id = $(this).val();
@@ -193,34 +196,37 @@
         $('#productos').empty();
         $('#productos').val(JSON.stringify(arr));
 
-        console.log(arr.length)
         if( arr.length > 0){
-          $('#exp').attr('disabled', false);
           $('#cant').text(arr.length);
           $('#cant2').text(arr.length);
+          $('#exp').addClass('btn-success');
 
           $.ajax({
             type: "get",
             url: "/save-productos/?data="+id,
             dataType: "json",
             success: function (response) {
-              console.log(response)
-              // let html = '';
-              // $('#items3').DataTable();
-
+              let prodselec = [];
               response.forEach(elem => {
-                // if( data.length > 0 ) { table.empty() }
+                if( data.length > 0 ) { table.empty() }
                 const e = elem[0];
-                let html = '<tr><td>'+e.id+'</td><td>'+e.seller_sku+'</td><td>'+e.name+'</td><td>$ '+Math.round(e.price)+'</td><td>'+e.stock+'</td></tr>';
-                data.push(html);
+                prodselec.push(e);
               });
-              table.html(html);
-              
+
+              let html = '';
+              {{-- table.empty() --}}
+
+              prodselec.forEach(e => { // 0
+                $(e.id).hide();
+                html = '<tr><td>'+e.id+'</td><td>'+e.seller_sku+'</td><td>'+e.name+'</td><td>$ '+Math.round(e.price)+'</td><td>'+e.stock+'</td></tr>';
+                data.push(html);
+              }); // -0
+              table.html(data);
             }
           });
         }
         else {
-          $('#exp').attr('disabled', true);
+          $('#exp').addClass('btn-success');
         }
     });
 

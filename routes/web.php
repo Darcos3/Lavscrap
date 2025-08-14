@@ -17,7 +17,7 @@ use App\Http\Controllers\ScraperController;
 
 
 Route::get('/', function () {
-    return view('welcome');
+    return redirect()->to('/login');
 });
 
 /***
@@ -42,10 +42,6 @@ Route::get('/get-productos', [ProductoController::class, 'getProductosSession'])
  * WEBSCRAPING
 */
 Route::get('/scrap', [ScraperController::class, 'index'])->name('scrap.index');
-Auth::routes();
-
-Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
-
 Auth::routes();
 
 Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');

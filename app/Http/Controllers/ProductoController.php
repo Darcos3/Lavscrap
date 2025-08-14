@@ -174,124 +174,132 @@ class ProductoController extends Controller
             $conf = Configuracion::where('tipo', 'falabella')->first();
             $_sign = $this->_accessExportFalabella($conf->user, $conf->api_key);
             $tienda = 'FE';
+
+            // dd(Producto::where('id'));
+            $exportados = [];
+
             foreach ($productos as $key => $ref) {
-                $_fa = Producto::where('id', $ref)->first();
-                $url = $conf->base_url.'?'.$_sign;
-                $data_1 =  [ 
-                    'Product' => [
-                        'SellerSku' => $_fa->seller_sku,
-                        'ParentSku' => '',
-                        'Name' => $_fa->name,
-                        'PrimaryCategory' => 100,
-                        // 'Categories' => '2518,2519',
-                        'Description' => $_fa->description,
-                        'Brand' => 'GENERICO',
-                        'ProductId' => $_fa->id,
-                        'Condition' => 'new',
-                        'ShipmentType' => 'dropshipping',
-                        'ProductData' => [
-                            // 'Megapixels' => 0,
-                            // 'OpticalZoom' => 0,
-                            // 'SystemMemory' => 0,
-                            // 'NumberCpus' => 0,
-                            // 'Network' => 'This is network',
-                            'TaxPercentage' => 19,
-                            'PackageWeight' => 2,
-                            'PackageWidth' => 2,
-                            'PackageLength' => 2,
-                            'PackageHeight' => 3,
-                            // 'Genero' => 'Hombre',
-                            // 'DisciplinaZapatillas' => 5046,
-                            'ConditionType' => 'Nuevo',
-                            'CapacidadDeCarga' => 1
-                            // 'Tipo' => 'ferreteria',
-                            // 'MaterialDelForro' => 'industrial',
-                            // 'MaterialDeLaSuela' => 'industrial',
-                        ],
-                        // 'DisciplinaZapatillas' => 'Nuevo',
-                        'Talla' => '1 US',
-                        'Variation' => 222,
-                        'Color' => 'Plata',
-                        'ColorBasico' => 'Plata',
-                        'BusinessUnits' => [
-                            'BusinessUnit' => [
-                                'OperatorCode' => 'faco',
-                                'Price' => number_format($_fa->price,2),
-                                'SpecialPrice' => '',
-                                'SpecialFromDate'=> '',
-                                'Stock' => intval($_fa->stock),
-                                'Status' => 'active'
-                            ]
-                        ],
-                    ]
-                ];
-                $body = ArrayToXml::convert($data_1, 'Request');
-                $agent = $conf->user.'/PHP/8.1/SC4B220/'.$tienda;
-
-                try {
-                    $response = $client->post($url, [
-                        'headers' => [
-                            'Authorization' => 'Bearer ' . $conf->password,
-                            'Content-Type'  => 'text/xml',
-                            'Accept'        => 'text/xml',
-                            'User-Agent' => $agent,
-                        ],
-                        'body' => $body
-                        // 'debug' => fopen(storage_path('logs/guzzle-debug.log'), 'a')
-                    ]);
-
-                    $getBody = json_decode($response->getBody());
-                    $requestID = null;
-                    $urlFeed=null;
-                    $dataFeed=null;
-                    $response2=null;
-
-                    foreach ($getBody as $value) {
-                        $requestID = $value->Head->RequestId;
-                        $dataFeed = $this->_signFeed($conf->user, $requestID, $conf->api_key);
-                        $urlFeed = $conf->base_url.'/?'.$dataFeed;
-                        $response2 = $client->request('GET', $urlFeed, [
-                            'headers' => [
-                                'accept' => 'application/json',
-                            ],
-                        ]);
-
-                        return json_decode($response2->getBody());
-                    }
-                    $sign_img = $this->_accessImportFalabellaImage($conf->user, $conf->api_key);
-                    $url_img = $conf->base_url.'?'.$sign_img;
-
-                    if( $_fa->image != null ){
-                        $data_2 = [ 
+                if( $ref != null ){
+                    $_fa = Producto::where('id', $ref)->first();
+                    array_push($exportados, $_fa->seller_sku);
+                    $url = $conf->base_url.'?'.$_sign;
+                    $data_1 =  [ 
+                        'Product' => [
                             'SellerSku' => $_fa->seller_sku,
-                            'Images' => [
-                                'Image' => $_fa->image
-                            ]
-                        ];
-        
-                        $body_2 = ArrayToXml::convert($data_2, 'ProductImage');
-                        $response_i = $client->post($url_img, [
+                            'ParentSku' => '',
+                            'Name' => $_fa->name,
+                            'PrimaryCategory' => 100,
+                            // 'Categories' => '2518,2519',
+                            'Description' => $_fa->description,
+                            'Brand' => 'GENERICO',
+                            'ProductId' => $_fa->id,
+                            'Condition' => 'new',
+                            'ShipmentType' => 'dropshipping',
+                            'ProductData' => [
+                                // 'Megapixels' => 0,
+                                // 'OpticalZoom' => 0,
+                                // 'SystemMemory' => 0,
+                                // 'NumberCpus' => 0,
+                                // 'Network' => 'This is network',
+                                'TaxPercentage' => 19,
+                                'PackageWeight' => 2,
+                                'PackageWidth' => 2,
+                                'PackageLength' => 2,
+                                'PackageHeight' => 3,
+                                // 'Genero' => 'Hombre',
+                                // 'DisciplinaZapatillas' => 5046,
+                                'ConditionType' => 'Nuevo',
+                                'CapacidadDeCarga' => 1
+                                // 'Tipo' => 'ferreteria',
+                                // 'MaterialDelForro' => 'industrial',
+                                // 'MaterialDeLaSuela' => 'industrial',
+                            ],
+                            // 'DisciplinaZapatillas' => 'Nuevo',
+                            'Talla' => '1 US',
+                            'Variation' => 222,
+                            'Color' => 'Plata',
+                            'ColorBasico' => 'Plata',
+                            'BusinessUnits' => [
+                                'BusinessUnit' => [
+                                    'OperatorCode' => 'faco',
+                                    'Price' => number_format($_fa->price,2),
+                                    'SpecialPrice' => '',
+                                    'SpecialFromDate'=> '',
+                                    'Stock' => intval($_fa->stock),
+                                    'Status' => 'active'
+                                ]
+                            ],
+                        ]
+                    ];
+                    $body = ArrayToXml::convert($data_1, 'Request');
+                    $agent = $conf->user.'/PHP/8.1/SC4B220/'.$tienda;
+
+                    try {
+                        $response = $client->post($url, [
                             'headers' => [
                                 'Authorization' => 'Bearer ' . $conf->password,
                                 'Content-Type'  => 'text/xml',
                                 'Accept'        => 'text/xml',
                                 'User-Agent' => $agent,
                             ],
-                            'body' => $body_2
+                            'body' => $body
                             // 'debug' => fopen(storage_path('logs/guzzle-debug.log'), 'a')
                         ]);
-                        // return $response_i->getBody();
-                    }
-        
-                    $_fa->statusF = 1;
-                    $_fa->save();
 
-                } catch (\GuzzleHttp\Exception\RequestException $e) {
-                    echo $e->getMessage();
-                    echo $e->getResponse()->getBody()->getContents();
+                        $getBody = json_decode($response->getBody());
+                        $requestID = null;
+                        $urlFeed=null;
+                        $dataFeed=null;
+                        $response2=null;
+
+                        foreach ($getBody as $value) {
+                            $requestID = $value->Head->RequestId;
+                            $dataFeed = $this->_signFeed($conf->user, $requestID, $conf->api_key);
+                            $urlFeed = $conf->base_url.'/?'.$dataFeed;
+                            $response2 = $client->request('GET', $urlFeed, [
+                                'headers' => [
+                                    'accept' => 'application/json',
+                                ],
+                            ]);
+
+                            // return json_decode($response2->getBody());
+                        }
+                        $sign_img = $this->_accessImportFalabellaImage($conf->user, $conf->api_key);
+                        $url_img = $conf->base_url.'?'.$sign_img;
+
+                        if( $_fa->image != null ){
+                            $data_2 = [ 
+                                'SellerSku' => $_fa->seller_sku,
+                                'Images' => [
+                                    'Image' => $_fa->image
+                                ]
+                            ];
+            
+                            $body_2 = ArrayToXml::convert($data_2, 'ProductImage');
+                            $response_i = $client->post($url_img, [
+                                'headers' => [
+                                    'Authorization' => 'Bearer ' . $conf->password,
+                                    'Content-Type'  => 'text/xml',
+                                    'Accept'        => 'text/xml',
+                                    'User-Agent' => $agent,
+                                ],
+                                'body' => $body_2
+                                // 'debug' => fopen(storage_path('logs/guzzle-debug.log'), 'a')
+                            ]);
+                            // return $response_i->getBody();
+                        }
+            
+                        $_fa->statusF = 1;
+                        $_fa->save();
+
+                    } catch (\GuzzleHttp\Exception\RequestException $e) {
+                        echo $e->getMessage();
+                        echo $e->getResponse()->getBody()->getContents();
+                    }
                 }
             }
-            return redirect()->route('productos.index')->with('status', 'Producto exportado a Falabella satisfactoriamente | Seller Sku'.json_encode($productos));
+            return redirect()->route('productos.index')->with('status', 
+            'Producto exportado a Falabella satisfactoriamente | Seller Sku'.json_encode($exportados));
         }
 
         else if($request->exito == 'exito') {
@@ -303,8 +311,10 @@ class ProductoController extends Controller
             ];
             foreach ($productos as $key => $ref) {
                 $ref = Producto::where('id', $id)->first();
+
+                // dd($ref->seller_sku);
                 $body = [
-                    "Ean"=> $ref->seller_sku,
+                    "Ean"=> ".$ref->seller_sku.",
                     "Name"=> $ref->name,
                     "Category"=> "27238",
                     "Brand"=> null,
@@ -340,14 +350,14 @@ class ProductoController extends Controller
                         'headers' => $headers,
                         'json' => $body
                     ]);
+                    return json_decode($response->getBody()->getContents());
 
-                    $status = 'https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/status?culture=es-CO';
-                    $resp = $client->get($status, [
-                        'headers' => $headers,
-                        // 'debug' => fopen(storage_path('logs/guzzle-debug.log'), 'a')
-                    ]);
+                    // $status = 'https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/status?culture=es-CO';
+                    // $resp = $client->get($status, [
+                    //     'headers' => $headers,
+                    //     // 'debug' => fopen(storage_path('logs/guzzle-debug.log'), 'a')
+                    // ]);
 
-                    dd($resp->getBody()->getContents());
         
                     $ref->statusE = 1;
                     $ref->save();
@@ -369,6 +379,7 @@ class ProductoController extends Controller
 
         $p = Producto::find($prod);
         array_push($prods, $p);
+        Session::forget('productos');
         Session::push('productos', $prods);
 
         return Session::get('productos');
@@ -481,22 +492,22 @@ class ProductoController extends Controller
 
     public function tokenExito(){
         // Prod
-        $key = 'AKIARELKIL4EJZ5CNO5L';
-        $secret = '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';
-        $AuthFlow = 'ADMIN_NO_SRP_AUTH';
-        $username = 'ferreteriaelectroventas@gmail.com';
-        $password = 'Unsdqjw55.';
-        $clientId = '5u1ti45fu2059g34hk3tsg8cor';
-        $userPoolId = 'us-east-1_c0znSQ6Jf';
-
-        // Prueba
         // $key = 'AKIARELKIL4EJZ5CNO5L';
         // $secret = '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';
         // $AuthFlow = 'ADMIN_NO_SRP_AUTH';
         // $username = 'ferreteriaelectroventas@gmail.com';
-        // $clientId = '70g8qsumrel1v5fs145mu2kpuu';
-        // $userPoolId = 'us-east-1_ppTDs0lPz';
-        // $password = 'Ckdermv74.';
+        // $password = 'Unsdqjw55.';
+        // $clientId = '5u1ti45fu2059g34hk3tsg8cor';
+        // $userPoolId = 'us-east-1_c0znSQ6Jf';
+
+        // Prueba
+        $key = 'AKIARELKIL4EJZ5CNO5L';
+        $secret = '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';
+        $AuthFlow = 'ADMIN_NO_SRP_AUTH';
+        $username = 'ferreteriaelectroventas@gmail.com';
+        $clientId = '70g8qsumrel1v5fs145mu2kpuu';
+        $userPoolId = 'us-east-1_ppTDs0lPz';
+        $password = 'Ckdermv74.';
 
 
         $credent = new Credentials($key, $secret);
@@ -517,8 +528,10 @@ class ProductoController extends Controller
 
         $array = collect($response);
         $token = $array['AuthenticationResult']['IdToken'];
+        $token2 = $array['AuthenticationResult'];
 
-        // dd($token);
+        // $hash = hash_hmac('sha256', $token, false);
+        // dd(base64_encode($hash));
 
         return $token;        
     }

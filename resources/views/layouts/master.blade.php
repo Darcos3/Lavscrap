@@ -18,6 +18,7 @@
     .icon { width: 40px; height: 40px; margin-left: auto; margin-right: auto; }
   </style>
   @yield('styles')
+</head>
 <body>
   <div id="wrapper">
     <nav class="navbar-default navbar-static-side" role="navigation">
@@ -26,7 +27,7 @@
                 <li class="nav-header">
                     <div class="dropdown profile-element text-center"> 
                       <span>
-                        <img alt="logo" class="img-responsive img-rounded" src="{{ asset('img/logo.webp') }}" />
+                        <img alt="logo" class="img-responsive img-rounded" src="{{ asset('img/logo.png') }}" />
                       </span>
                       <a data-toggle="dropdown" class="dropdown-toggle" href="#">
                         <span class="clear"> 
@@ -92,7 +93,7 @@
             </div>
             <div class="footer">
                 <div>
-                    <strong>Sumy - Electroventas</strong> www.altosentido.net &copy; 2025
+                    <strong>Electroventas</strong> www.altosentido.net &copy; 2025
                 </div>
             </div>
 
