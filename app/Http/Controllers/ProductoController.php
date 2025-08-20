@@ -11,12 +11,20 @@ use Illuminate\Support\Facades\Http;
 use Aws\S3\S3Client;
 use Aws\Exception\AwsException;
 use Aws\Credentials\Credentials;
+use Aws\Credentials\CredentialProvider;
 use Aws\CognitoIdentityProvider\CognitoIdentityProviderClient;
+use Aws\Signature\SignatureV4;
+use Aws\Middleware;
+
+use GuzzleHttp\Client;
+
+use GuzzleHttp\Psr7\Request as Psr7Request;
+use GuzzleHttp\HandlerStack;
+
 use DataTables;
 use DateTime;
 use Session;
-
-// use Illuminate\Http\Request;
+use DateTimeZone;
 
 class ProductoController extends Controller
 {
@@ -56,10 +64,10 @@ class ProductoController extends Controller
                 })
                 ->addColumn('action', function($row){
                     if( $row->statusF == 0 ){
-                        $btn = '<a href="javascript:void(0)" class="btn btn-primary btn-outline btn-xs text-uppercase">falabella</a>';
+                        $btn = '<a href="javascript:void(0)" class="btn btn-success btn-outline btn-xs text-uppercase">falabella</a>';
                     }
                     else {
-                        $btn = '<a href="javascript:void(0)" class="btn btn-primary btn-xs text-uppercase">falabella</a>';
+                        $btn = '<a href="javascript:void(0)" class="btn btn-success btn-xs text-uppercase">falabella</a>';
                     }
 
                     if( $row->statusE == 0 ){
@@ -77,6 +85,15 @@ class ProductoController extends Controller
         }
 
         return view('productos.index');
+    }
+
+    public function importar(Request $request ){
+        return view('productos.importar');
+    }
+
+    public function countProductos(Request $request ){
+        $p = Producto::all();
+        return json_encode(count($p));
     }
 
     public function postItems(Request $request){
@@ -182,6 +199,7 @@ class ProductoController extends Controller
                 if( $ref != null ){
                     $_fa = Producto::where('id', $ref)->first();
                     array_push($exportados, $_fa->seller_sku);
+                    Session::put('sku', $_fa->seller_sku);
                     $url = $conf->base_url.'?'.$_sign;
                     $data_1 =  [ 
                         'Product' => [
@@ -304,73 +322,194 @@ class ProductoController extends Controller
 
         else if($request->exito == 'exito') {
             $token = $this->tokenExito();
-            $url = 'https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/?culture=es-CO';
-            $headers = [
-                'Content-Type' => 'application/json',
-                'Authorization'=> 'Bearer '.$token
-            ];
+            // dd($token);
+            $ean = uniqid();
+            $urlbase = 'https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn';
+            // $urlbase = 'https://n8pu9xx2ba.execute-api.us-east-1.amazonaws.com/products-massive';
+            $url = $urlbase.'?culture=es-CO';
+
             foreach ($productos as $key => $ref) {
                 $ref = Producto::where('id', $id)->first();
+                Session::put('sku', $ref->seller_sku);
 
-                // dd($ref->seller_sku);
                 $body = [
-                    "Ean"=> ".$ref->seller_sku.",
-                    "Name"=> $ref->name,
-                    "Category"=> "27238",
-                    "Brand"=> null,
-                    "Description"=> "<p>".$ref->description."</p>",
-                    "KeyWords"=> \Str::slug($ref->name),
-                    "PackageHeight"=> "11",
-                    "PackageLength"=> "21",
-                    "PackageWidth"=> "34",
-                    "PackageWeight"=> "1",
-                    "SkuShippingSize"=> "1",
-                    "ProductHeight"=> "1",
-                    "ProductLength"=> "1",
-                    "ProductWidth"=> "1",
-                    "ProductWeight"=> "1",
-                    "Seller"=> "Marketplace",
-                    "ProductType"=> 'Technology',
-                    "ImageUrl1"=> $ref->image,
-                    "ImageUrl2"=> $ref->image,
-                    "ImageUrl3"=> null,
-                    "ImageUrl4"=> null,
-                    "ImageUrl5"=> null,
-                    "ModifyImage" => null,
-                    "IsLogisticsExito" => "0",
-                    "MeasurementUnit" => "Unidad",
-                    "ConversionFactor" => "1",
-                    "DrainedFactor" => null,
-                    "EanCombo" => null,
-                    "features" => [ "key" => $ref->category, "value" => $ref->category ]
+                    [
+                        "Ean"=> $ean,
+                        "Name"=> $ref->name,
+                        "Category"=> "27238",
+                        "Brand"=> 'GENERICO',
+                        "Description"=> "<p>".$ref->description."</p>",
+                        "KeyWords"=> \Str::slug($ref->name),
+                        "PackageHeight"=> "11",
+                        "PackageLength"=> "21",
+                        "PackageWidth"=> "34",
+                        "PackageWeight"=> "1",
+                        "SkuShippingSize"=> "1",
+                        "ProductHeight"=> "1",
+                        "ProductLength"=> "1",
+                        "ProductWidth"=> "1",
+                        "ProductWeight"=> "1",
+                        "Seller"=> "Marketplace",
+                        "ProductType"=> 'Technology',
+                        "IdSeller" => "14632",
+                        // "IdSeller" => "14345",
+                        "ImageUrl1"=> 'https://www.citypng.com/public/uploads/preview/google-high-resolution-flat-logo-701751694791459t6wvlq2hos.png',
+                        "ImageUrl2"=> 'https://www.citypng.com/public/uploads/preview/google-high-resolution-flat-logo-701751694791459t6wvlq2hos.png',
+                        "ImageUrl3"=> null,
+                        "ImageUrl4"=> null,
+                        "ImageUrl5"=> null,
+                        "ModifyImage" => null,
+                        "IsLogisticsExito" => "0",
+                        "MeasurementUnit" => "Unidad",
+                        "ConversionFactor" => "1",
+                        "DrainedFactor" => null,
+                        "EanCombo" => null,
+                        "features" => [
+                            [
+                                "key" => $ref->category, 
+                                "value" => $ref->category
+                            ]
+                        ]
+                    ]
                 ];
-                
+
                 try {
-                    $response = $client->post($url, [
-                        'headers' => $headers,
-                        'json' => $body
+                    $_ref= Producto::find($id);
+                    $_ref->statusE = 1;
+                    $_ref->save();
+
+                    $payload = json_encode($body);
+                    $method = 'GET';
+                    // dd($hash['Authorization']);
+
+                    // Inicialización de cURL
+                    $ch = curl_init($url);
+                    curl_setopt($ch, CURLOPT_HTTPHEADER, [
+                        'Content-Type: application/json',
+                        "Authorization: {$token}"
+                        // "Authorization: {$hash['Authorization']}"
                     ]);
-                    return json_decode($response->getBody()->getContents());
+                    curl_setopt($ch, CURLOPT_POST, true);
+                    curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+                    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 
-                    // $status = 'https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/status?culture=es-CO';
-                    // $resp = $client->get($status, [
-                    //     'headers' => $headers,
-                    //     // 'debug' => fopen(storage_path('logs/guzzle-debug.log'), 'a')
-                    // ]);
+                    // Ejecución
+                    $response = curl_exec($ch);
+                    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                    if (curl_errno($ch)) {
+                        echo "Error de cURL: " . curl_error($ch);
+                    } else {
+                        // echo "HTTP Code: {$httpCode}\nResponse: {$response}\n";
+                        $data = json_decode($response, true);
+                        $fileName = json_encode($data['data']['fileName']);
+                        Session::put('ean', $ean);
+                        Session::put('fileName', $fileName);
+                        // return $data;
+                    }
+                    curl_close($ch);
+                    return redirect()->to('/status-productos');
+                    
 
-        
-                    $ref->statusE = 1;
-                    $ref->save();
-                    // echo $response;
-                    // dd($response);
                 } catch (\GuzzleHttp\Exception\RequestException $e) {
                     echo $e->getMessage();
                     echo $e->getResponse()->getBody()->getContents();
                 }
             }
-
-            return redirect()->route('productos.index')->with('status', 'Producto exportado a Exito satisfactoriamente | EAN '.json_encode($productos));
         }
+    }
+
+    public function productStatus( Request $request ){
+        $client = new \GuzzleHttp\Client();
+        $name = str_replace('"','',Session::get('fileName'));
+        $token = Session::get('token');
+        $now = new DateTime('now', new DateTimeZone('UTC'));
+        $amzDate = $now->format('Ymd\THis\Z'); // 20250818T183100Z
+        $date = $now->format('Ymd'); 
+        $culture = '?culture=es-CO';
+        $region  = 'us-east-1';      // debe ser igual al endpoint
+        $service = 'execute-api'; 
+        $key = env('exito_key');
+        $secret = env('exito_secret');
+
+        $baseUrl = "https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/status/";
+        $url     = $baseUrl . $name. $culture;
+        Session::put('url_status', $url);
+        // 
+        $sha = $this->hashSHA($url);
+        // $client = new Client();
+        // $response = $client->request('GET', $url, [
+        //     'headers' => [
+        //         'Content-Type'  => 'application/json',
+        //         'Authorization' => 'Bearer ' . $this->tokenExito(),
+        //     ]
+        // ]);
+
+        // $data = json_encode($response);
+        // // $data = json_decode($response->getBody()->getContents(), true);
+
+        return $sha;
+
+        // $this->productCheck();
+    }
+
+    public function productCheck(  ){
+        
+        $client = new \GuzzleHttp\Client();
+        $ean = Session::get('ean');
+        $sku = Session::get('sku');
+        $token = Session::get('token');
+        $credential = Session::get('credential');
+        $fileName = str_replace('"','',Session::get('fileName'));
+        
+        $now = new DateTime('now', new DateTimeZone('UTC'));
+        $amzDate = $now->format('Ymd\THis\Z'); // 20250818T183100Z
+        $date = $now->format('Ymd'); 
+
+        $url = 'https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/notifyproduct/'.$fileName;
+        // $url = 'https://n8pu9xx2ba.execute-api.us-east-1.amazonaws.com/products-massive/notifyproduct/'.$fileName;
+        $method = 'PATCH';
+
+        $body = json_encode([
+            "Ean"=> $ean,
+            "SellerSku"=> $sku,
+            "Response"=> "Aprobado",
+            "Comment"=> "",
+            "Reason"=> "",
+            "IsUpdating"=> false
+        ]);
+
+        try {
+            // $response = new GuzzleRequest('PATCH', $url, [
+            //     "headers" => [
+            //         'Authorization' => $credential,
+            //         'Content-Type' => 'application/json',
+            //         'Host' => parse_url($url, PHP_URL_HOST),
+            //         'X-Amz-Date' => $date,
+            //     ],
+            //     "body" => $body
+            // ]);
+
+            // dd(response()->json($response));
+            $payload = json_encode($body, JSON_UNESCAPED_SLASHES);
+
+            
+            $headers = signAwsRequest($method, $url, $payload);
+
+            // Enviar con Guzzle
+            $response = $client->request($method, $url, [
+                'headers' => $headers,
+                'body' => $payload,
+            ]);
+
+        } catch (\Exception $e) {
+            echo response()->json([
+                'error' => true,
+                'message' => $e->getMessage(),
+                'trace' => $e->getTraceAsString()
+            ]);
+        }
+        // return redirect()->route('productos.index')->with('status', 'Producto exportado a Exito satisfactoriamente | EAN '.json_encode($productos));
+
     }
 
     public function saveProductos( Request $request){
@@ -491,49 +630,73 @@ class ProductoController extends Controller
      * ***/
 
     public function tokenExito(){
-        // Prod
-        // $key = 'AKIARELKIL4EJZ5CNO5L';
-        // $secret = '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';
-        // $AuthFlow = 'ADMIN_NO_SRP_AUTH';
-        // $username = 'ferreteriaelectroventas@gmail.com';
-        // $password = 'Unsdqjw55.';
-        // $clientId = '5u1ti45fu2059g34hk3tsg8cor';
-        // $userPoolId = 'us-east-1_c0znSQ6Jf';
+        $key = env('exito_key');
+        $secret = env('exito_secret');
+        $region = env('exito_region');
+        $service = env('exito_service');
 
-        // Prueba
-        $key = 'AKIARELKIL4EJZ5CNO5L';
-        $secret = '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';
-        $AuthFlow = 'ADMIN_NO_SRP_AUTH';
-        $username = 'ferreteriaelectroventas@gmail.com';
-        $clientId = '70g8qsumrel1v5fs145mu2kpuu';
-        $userPoolId = 'us-east-1_ppTDs0lPz';
-        $password = 'Ckdermv74.';
+        $now = new DateTime('now', new DateTimeZone('UTC'));
+        $amzDate = $now->format('Ymd\THis\Z'); // 20250818T183100Z
+        $date = $now->format('Ymd'); 
 
-
-        $credent = new Credentials($key, $secret);
+        $credentialScope = "$date/$region/$service/aws4_request";
+        $signedHeaders = 'content-type;host;x-amz-date';
+        
         $client = new CognitoIdentityProviderClient([
-            'region' => 'us-east-1',
-            'credentials' => $credent
+            'version' => '2016-04-18',
+            'region' => $region,
+            'credentials' => [
+                'key' => $key,
+                'secret' => $secret
+            ],
         ]);
 
         $response = $client->adminInitiateAuth([
-            'AuthFlow' => $AuthFlow,
+            'AuthFlow' => env('exito_AuthFlow'),
             'AuthParameters' => [
-                'USERNAME' => $username,
-                'PASSWORD' => $password
+                'USERNAME' => env('exito_username'),
+                'PASSWORD' => env('exito_password')
             ],
-            'ClientId' => $clientId,
-            'UserPoolId' => $userPoolId,
+            'ClientId' => env('exito_clientId'),
+            'UserPoolId' => env('exito_userPoolId'),
         ]);
 
         $array = collect($response);
         $token = $array['AuthenticationResult']['IdToken'];
-        $token2 = $array['AuthenticationResult'];
 
-        // $hash = hash_hmac('sha256', $token, false);
-        // dd(base64_encode($hash));
+        Session::put('token', $token);
 
         return $token;        
+    }
+
+    public function hashSHA($url){
+        $accessKey = env('exito_key');
+        $secretKey = env('exito_secret');
+        $region = 'us-east-1'; // tu región
+        $service = 'execute-api'; // porque es API Gateway
+
+        $credentials = new Credentials($accessKey, $secretKey);
+        $signer = new SignatureV4($service, $region);
+
+        $client = new Client();
+
+        // Crear request sin firmar
+        $request = new Psr7Request('GET', $url, [
+            'Content-Type' => 'application/json',
+            'Authorization' => 'Bearer '.$this->tokenExito()
+        ]);
+
+        // Firmar request
+        $signedRequest = $signer->signRequest($request, $credentials);
+
+        // Enviar con Guzzle
+        $response = $client->send($signedRequest);
+
+        $body = (string) $response->getBody();
+        $data = json_decode($body, true);
+
+        return $data;
+
     }
 
 }

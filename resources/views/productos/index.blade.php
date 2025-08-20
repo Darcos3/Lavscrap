@@ -8,6 +8,8 @@
  .falabella, .falabella:hover, .falabella.active { background-color: #AAD63E; color: #fff; text-shadow: 1px 2px 3px #333; }
  .exito, .exito:hover, .exito.active { background-color: #eaea0e; color: #333;  font-weight: bolder; }
  .btn:hover { opacity: 0.8 !important; cursor: pointer;}
+ .btn-link { border: 1px solid red !important; }
+ #dt-search-0 { border-radius: 8px !important; border: 1px solid #999; }
 </style>
 @endsection
 
@@ -37,7 +39,8 @@
           </li>
           <li>
               <a data-toggle="tab" href="#ex"><i class="fa fa-cube"></i> Productos Seleccionados <span id='cant2'></span>
-      <button class="btn btn-success btn-sm text-uppercase" id="exp" data-toggle="modal" data-target="#expModal">Exportar productos</button>
+                <button class="btn btn-info btn-outline btn-xs text-uppercase" id="exp" data-toggle="modal" data-target="#expModal">Exportar productos</button>
+                <button class="btn btn-danger btn-outline btn-xs text-uppercase" id="eli" data-toggle="modal" data-target="#eliModal">Quitar productos</button>
               </a> 
           </li>
       </ul>
@@ -61,8 +64,8 @@
         <div class="table responsive tab-pane" id='ex'>
           <table class="table table-bordered table-sm table-compact" style="width: 100%" id="items3">
             <thead>
-              <th>Referencia</th>
               <th>Id</th>
+              <th>Referencia</th>
               <th>Nombre</th>  
               <th>Precio</th>  
               <th>Stock</th>  
@@ -96,47 +99,30 @@
       </div>
     </div>
   </div>
+
+  <div class="modal fade" tabindex="-1" role="dialog" id="eliModal">
+    <div class="modal-dialog" role="document">
+      <div class="modal-content">
+        <div class="modal-header">
+          <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+          <h4 class="modal-title">Borrar productos seleccionados</h4>
+        </div>
+        <div class="modal-body">
+          ¿Está seguro que quiere quitar la selección de <span id="cant"></span> productos?
+        </div>
+        <div class='modal-footer text-right'>
+          <form method='post' action='{{ route("exportar") }}'>
+            @csrf
+            <input type='hidden' name='productos' id='productos'>
+            <button type="button" onclick="location.href='/productos'" class="btn btn-success btn-sm mr-5">Aceptar</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
 @endsection
 
 @section('scripts')
-
-{{-- <script>
-  @if( $prods == null)
-    $(document).ready(function() {
-      let a = 1;
-      let total = 0;
-      let datos0 = [];
-
-      const options = {
-        method: 'GET',
-        headers: {
-          accept: 'application/json',
-          authorization: 'Basic ZmFjdHVyYWNpb25mZWxlY3Ryb3ZlbnRhc0BnbWFpbC5jb206MWNmYzNkYzdiY2FmM2M0NjYxMmQ='
-        }
-      };
-
-      fetch('https://api.alegra.com/api/v1/items/?metadata=true', options)
-      .then(res => {
-        let rep = res.json();
-        rep.then( tot => {
-          total = tot.metadata.total;
-          let pages = Math.round((total/30)-1);
-          $.ajax({
-            type: "get",
-            url: "/get-alegra/?data="+total,
-            dataType: "json",
-            success: function (response) {
-              console.log(response)
-            }
-          });
-        })
-      })
-      .catch(err => { console.error(err); });
-    });
-  @endif 
-</script> --}}
-
-
 <script type="text/javascript">
   $(function () {
     function formatNumber(toFormat) {
@@ -149,7 +135,7 @@
         ajax: "{{ route('productos.index') }}",
         method: 'get',
         language: {
-            url: '//cdn.datatables.net/plug-ins/2.2.2/i18n/es-MX.json',
+            url: 'https://cdn.datatables.net/plug-ins/2.2.2/i18n/es-MX.json',
         },
         columns: [
           {
@@ -188,7 +174,8 @@
     let arr = []
     let data = [];
     let table = $('#items3 > tbody');
-    $('#exp').removeClass('btn-success');
+    $('#exp').hide();
+    $('#eli').hide();
 
     $(document).on( 'click', '.producto', function (){
         id = $(this).val();
@@ -199,7 +186,8 @@
         if( arr.length > 0){
           $('#cant').text(arr.length);
           $('#cant2').text(arr.length);
-          $('#exp').addClass('btn-success');
+          $('#exp').show('slow');
+          $('#eli').show('slow');
 
           $.ajax({
             type: "get",
@@ -210,30 +198,27 @@
               response.forEach(elem => {
                 if( data.length > 0 ) { table.empty() }
                 const e = elem[0];
+                $('#'+e.id).hide();
                 prodselec.push(e);
               });
 
               let html = '';
-              {{-- table.empty() --}}
-
               prodselec.forEach(e => { // 0
-                $(e.id).hide();
                 html = '<tr><td>'+e.id+'</td><td>'+e.seller_sku+'</td><td>'+e.name+'</td><td>$ '+Math.round(e.price)+'</td><td>'+e.stock+'</td></tr>';
                 data.push(html);
               }); // -0
               table.html(data);
             }
+
+            
+
           });
         }
         else {
-          $('#exp').addClass('btn-success');
+          $('#exp').show('slow');
+          $('#eli').show('slow');
         }
+        
     });
-
-    
-      
-
 </script>
-
-
 @endsection

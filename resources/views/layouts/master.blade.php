@@ -31,9 +31,9 @@
                       </span>
                       <a data-toggle="dropdown" class="dropdown-toggle" href="#">
                         <span class="clear"> 
-                          <span class="block m-t-xs"> <strong class="font-bold">User</strong>
+                          <span class="block m-t-xs"> <strong class="font-bold">{{ Auth::user()->name  }}</strong>
                         </span> 
-                        <span class="text-muted text-xs block">Email </span> 
+                        <span class="text-muted text-xs block">{{ Auth::user()->email }} </span> 
                       </a>
                     </div>
                     <div class="logo-element">
@@ -69,19 +69,8 @@
             <div class="row wrapper border-bottom white-bg page-heading">
                 <div class="col-sm-8">
                     <h2>@yield('title')</h2>
-                    {{-- <ol class="breadcrumb">
-                        <li>
-                            <a href="index.html">This is</a>
-                        </li>
-                        <li class="active">
-                            <strong>Breadcrumb</strong>
-                        </li>
-                    </ol> --}}
                 </div>
                 <div class="col-sm-4 text-right">
-                    {{-- <div class="title-action">
-                        <a href="" class="btn btn-primary">This is action area</a>
-                    </div> --}}
                     @yield('actions')
                 </div>
             </div>

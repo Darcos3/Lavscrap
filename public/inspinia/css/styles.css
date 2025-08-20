@@ -629,16 +629,20 @@ body.canvas-menu.mini-navbar nav.navbar-static-side {
   min-width: 120px;
 }
 .btn-primary.btn-outline {
-  color: #1ab394;
+  /* color: #1ab394; */
+  color: #EB4D0F;
 }
 .btn-success.btn-outline {
-  color: #1c84c6;
+  /* color: #1c84c6; */
+  color: #AAD63E;
+  font-weight: 600;
 }
 .btn-info.btn-outline {
   color: #23c6c8;
 }
 .btn-warning.btn-outline {
   color: #f8ac59;
+  font-weight: 600;
 }
 .btn-danger.btn-outline {
   color: #ed5565;
@@ -651,8 +655,10 @@ body.canvas-menu.mini-navbar nav.navbar-static-side {
   color: #fff;
 }
 .btn-primary {
-  background-color: #1ab394;
-  border-color: #1ab394;
+  /* background-color: #1ab394; */
+  background-color:#EB4D0F;
+  border-color: #EB4D0F;
+  /* border-color: #1ab394; */
   color: #FFFFFF;
 }
 .btn-primary:hover,
@@ -664,8 +670,10 @@ body.canvas-menu.mini-navbar nav.navbar-static-side {
 .btn-primary:active:hover,
 .btn-primary.active:hover,
 .btn-primary.active:focus {
-  background-color: #18a689;
-  border-color: #18a689;
+  /* background-color: #18a689;
+  border-color: #18a689; */
+  background-color:#EB4D0F;
+  border-color: #EB4D0F;
   color: #FFFFFF;
 }
 .btn-primary:active,
@@ -688,12 +696,16 @@ fieldset[disabled] .btn-primary:hover,
 fieldset[disabled] .btn-primary:focus,
 fieldset[disabled] .btn-primary:active,
 fieldset[disabled] .btn-primary.active {
-  background-color: #1dc5a3;
-  border-color: #1dc5a3;
+  /* background-color: #1dc5a3;
+  border-color: #1dc5a3; */
+  background-color:#EB4D0F;
+  border-color: #EB4D0F;
 }
 .btn-success {
-  background-color: #1c84c6;
-  border-color: #1c84c6;
+  /* background-color: #1c84c6;
+  border-color: #1c84c6; */
+  background-color: #AAD63E;
+  border-color: #AAD63E;
   color: #FFFFFF;
 }
 .btn-success:hover,
@@ -705,8 +717,10 @@ fieldset[disabled] .btn-primary.active {
 .btn-success:active:hover,
 .btn-success.active:hover,
 .btn-success.active:focus {
-  background-color: #1a7bb9;
-  border-color: #1a7bb9;
+  /* background-color: #1a7bb9;
+  border-color: #1a7bb9; */
+  background-color: #AAD63E;
+  border-color: #AAD63E;
   color: #FFFFFF;
 }
 .btn-success:active,
@@ -729,8 +743,10 @@ fieldset[disabled] .btn-success:hover,
 fieldset[disabled] .btn-success:focus,
 fieldset[disabled] .btn-success:active,
 fieldset[disabled] .btn-success.active {
-  background-color: #1f90d8;
-  border-color: #1f90d8;
+  /* background-color: #1f90d8;
+  border-color: #1f90d8; */
+  background-color: #AAD63E;
+  border-color: #AAD63E;
 }
 .btn-info {
   background-color: #23c6c8;
