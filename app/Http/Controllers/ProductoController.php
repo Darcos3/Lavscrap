@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+// use Illuminate\Http\Request;
 use App\Models\Producto;
 use App\Models\Configuracion;
 use Spatie\ArrayToXml\ArrayToXml;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\Request;
 
 use Aws\S3\S3Client;
 use Aws\Exception\AwsException;
@@ -17,7 +19,8 @@ use Aws\Signature\SignatureV4;
 use Aws\Middleware;
 
 use GuzzleHttp\Client;
-
+use GuzzleHttp\Exception\ClientException;
+use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Psr7\Request as Psr7Request;
 use GuzzleHttp\HandlerStack;
 
@@ -324,13 +327,14 @@ class ProductoController extends Controller
             $token = $this->tokenExito();
             // dd($token);
             $ean = uniqid();
-            $urlbase = 'https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn';
-            // $urlbase = 'https://n8pu9xx2ba.execute-api.us-east-1.amazonaws.com/products-massive';
+            // $urlbase = 'https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn';
+            $urlbase = 'https://n8pu9xx2ba.execute-api.us-east-1.amazonaws.com/products-massive';
             $url = $urlbase.'?culture=es-CO';
 
             foreach ($productos as $key => $ref) {
                 $ref = Producto::where('id', $id)->first();
                 Session::put('sku', $ref->seller_sku);
+                Session::put('idProd', $ref->id);
 
                 $body = [
                     [
@@ -351,7 +355,7 @@ class ProductoController extends Controller
                         "ProductWeight"=> "1",
                         "Seller"=> "Marketplace",
                         "ProductType"=> 'Technology',
-                        "IdSeller" => "14632",
+                        "IdSeller" => 14632,
                         // "IdSeller" => "14345",
                         "ImageUrl1"=> 'https://www.citypng.com/public/uploads/preview/google-high-resolution-flat-logo-701751694791459t6wvlq2hos.png',
                         "ImageUrl2"=> 'https://www.citypng.com/public/uploads/preview/google-high-resolution-flat-logo-701751694791459t6wvlq2hos.png',
@@ -401,10 +405,12 @@ class ProductoController extends Controller
                     } else {
                         // echo "HTTP Code: {$httpCode}\nResponse: {$response}\n";
                         $data = json_decode($response, true);
-                        $fileName = json_encode($data['data']['fileName']);
+                        // dd($data['data']['fileName']);
+                        $fileName = $data['data']['fileName'];
                         Session::put('ean', $ean);
                         Session::put('fileName', $fileName);
                         // return $data;
+                        // dd($data);
                     }
                     curl_close($ch);
                     return redirect()->to('/status-productos');
@@ -421,7 +427,7 @@ class ProductoController extends Controller
     public function productStatus( Request $request ){
         $client = new \GuzzleHttp\Client();
         $name = str_replace('"','',Session::get('fileName'));
-        $token = Session::get('token');
+        $token = $this->tokenExito();
         $now = new DateTime('now', new DateTimeZone('UTC'));
         $amzDate = $now->format('Ymd\THis\Z'); // 20250818T183100Z
         $date = $now->format('Ymd'); 
@@ -431,83 +437,101 @@ class ProductoController extends Controller
         $key = env('exito_key');
         $secret = env('exito_secret');
 
-        $baseUrl = "https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/status/";
-        $url     = $baseUrl . $name. $culture;
+        // $url = "https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/status/";
+        $url = 'https://n8pu9xx2ba.execute-api.us-east-1.amazonaws.com/products-massive/status/';
+
         Session::put('url_status', $url);
-        // 
-        $sha = $this->hashSHA($url);
-        // $client = new Client();
-        // $response = $client->request('GET', $url, [
-        //     'headers' => [
-        //         'Content-Type'  => 'application/json',
-        //         'Authorization' => 'Bearer ' . $this->tokenExito(),
-        //     ]
-        // ]);
 
-        // $data = json_encode($response);
-        // // $data = json_decode($response->getBody()->getContents(), true);
+        $response = $client->request('GET', $url, [
+            'headers' => [
+                'Authorization' => $token,
+                'Accept'        => 'application/json',
+                'Content-Type'  => 'application/json',
+            ],
+            'query' => [
+                'culture' => $culture,
+            ],
+            'json' => [
+                // 'IdSeller' => 14632,   // obligatorio
+                'IdSeller' => 14345,
+                'fileName' => json_encode($name),
+                'ID'       => Session::get('idProd')
+            ],
+        ]);
 
-        return $sha;
-
-        // $this->productCheck();
+        $data = json_decode($response->getBody()->getContents(), true);
+        $status = $data['data']['status'];
+        if( $status === 1 ){
+            return redirect()->to('/status-productos');
+        }
+        else {
+            $this->productCheck();
+            // return $status;
+        }
     }
 
     public function productCheck(  ){
-        
         $client = new \GuzzleHttp\Client();
+
+        $accessKey = env('exito_key');
+        $secretKey = env('exito_secret');
+        $region = env('exito_region');
+        $service = env('exito_service');
+
         $ean = Session::get('ean');
         $sku = Session::get('sku');
-        $token = Session::get('token');
-        $credential = Session::get('credential');
+        $token = $this->tokenExito();
         $fileName = str_replace('"','',Session::get('fileName'));
         
         $now = new DateTime('now', new DateTimeZone('UTC'));
         $amzDate = $now->format('Ymd\THis\Z'); // 20250818T183100Z
         $date = $now->format('Ymd'); 
 
-        $url = 'https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/notifyproduct/'.$fileName;
-        // $url = 'https://n8pu9xx2ba.execute-api.us-east-1.amazonaws.com/products-massive/notifyproduct/'.$fileName;
-        $method = 'PATCH';
+        // $url = "https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/notifyproduct/{$fileName}";
+        $url = "https://n8pu9xx2ba.execute-api.us-east-1.amazonaws.com/products-massive/notifyproduct";
+        
+        $body = json_encode(
+            [
+                // "IdSeller" => 14632,
+                "Ean"=> $ean,
+                "SellerSku"=> $sku,
+                "Response"=> "ENABLED",
+                "Comment"=> "",
+                "Reason"=> "",
+                "IsUpdating"=> false
+            ]
+        );
 
-        $body = json_encode([
-            "Ean"=> $ean,
-            "SellerSku"=> $sku,
-            "Response"=> "Aprobado",
-            "Comment"=> "",
-            "Reason"=> "",
-            "IsUpdating"=> false
+        $accessKey = env("AWS_ACCESS_KEY_ID");
+        $secretKey = env("AWS_SECRET_ACCESS_KEY");
+        
+        $credentials = new Credentials($accessKey, $secretKey);
+        $signer      = new SignatureV4($service, $region);
+
+        $headers = [
+            "Content-Type" => "application/json",
+            "Host"         => parse_url($url, PHP_URL_HOST),
+        ];
+        
+        $method = "PATCH";
+        $awsRequest    = new Psr7Request($method, $url, $headers, $body);
+        $signedRequest = $signer->signRequest($awsRequest, $credentials);
+
+        $client   = new Client();
+        $response = $client->send($signedRequest);
+
+        $data = json_decode($response->getBody()->getContents(), true);
+
+        return response()->json($data);
+        return response()->json($data);
+            
+        dd( [
+            'success' => true,
+            'data'    => $data,
         ]);
 
-        try {
-            // $response = new GuzzleRequest('PATCH', $url, [
-            //     "headers" => [
-            //         'Authorization' => $credential,
-            //         'Content-Type' => 'application/json',
-            //         'Host' => parse_url($url, PHP_URL_HOST),
-            //         'X-Amz-Date' => $date,
-            //     ],
-            //     "body" => $body
-            // ]);
-
-            // dd(response()->json($response));
-            $payload = json_encode($body, JSON_UNESCAPED_SLASHES);
-
-            
-            $headers = signAwsRequest($method, $url, $payload);
-
-            // Enviar con Guzzle
-            $response = $client->request($method, $url, [
-                'headers' => $headers,
-                'body' => $payload,
-            ]);
-
-        } catch (\Exception $e) {
-            echo response()->json([
-                'error' => true,
-                'message' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-        }
+        // ------- /SIGN
+        
         // return redirect()->route('productos.index')->with('status', 'Producto exportado a Exito satisfactoriamente | EAN '.json_encode($productos));
 
     }
@@ -669,33 +693,35 @@ class ProductoController extends Controller
         return $token;        
     }
 
-    public function hashSHA($url){
+    public function hashSHA($url, $body){
         $accessKey = env('exito_key');
         $secretKey = env('exito_secret');
         $region = 'us-east-1'; // tu región
         $service = 'execute-api'; // porque es API Gateway
-
-        $credentials = new Credentials($accessKey, $secretKey);
-        $signer = new SignatureV4($service, $region);
+        $token = $this->tokenExito();
 
         $client = new Client();
-
-        // Crear request sin firmar
-        $request = new Psr7Request('GET', $url, [
-            'Content-Type' => 'application/json',
-            'Authorization' => 'Bearer '.$this->tokenExito()
+        $request = $client->request('PATCH', $url, [
+            [
+                'Authorization' => $token
+            ],    
+            $body
         ]);
 
-        // Firmar request
-        $signedRequest = $signer->signRequest($request, $credentials);
+        return $request;
 
-        // Enviar con Guzzle
-        $response = $client->send($signedRequest);
+        // Firmar request con AWS Signature V4
+        // $credentials = new Credentials($accessKey, $secretKey);
+        // $signer = new SignatureV4($service, $region);
+        // $signedRequest = $signer->signRequest($request, $credentials);
 
-        $body = (string) $response->getBody();
-        $data = json_decode($body, true);
+        // // Ejecutar request con Guzzle
+        // $client = new Client();
+        // $response = $client->send($signedRequest, ['timeout' => 10]);
 
-        return $data;
+        // $data = json_decode($response->getBody(), true);
+        // dd($data);
+        // return $data;
 
     }
 
