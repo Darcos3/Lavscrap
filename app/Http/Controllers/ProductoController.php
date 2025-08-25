@@ -2,13 +2,12 @@
 
 namespace App\Http\Controllers;
 
-// use Illuminate\Http\Request;
+use Illuminate\Http\Request;
 use App\Models\Producto;
 use App\Models\Configuracion;
 use Spatie\ArrayToXml\ArrayToXml;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Symfony\Component\HttpFoundation\Request;
 
 use Aws\S3\S3Client;
 use Aws\Exception\AwsException;
@@ -21,8 +20,9 @@ use Aws\Middleware;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\RequestException;
-use GuzzleHttp\Psr7\Request as Psr7Request;
 use GuzzleHttp\HandlerStack;
+
+use Aws\CognitoIdentity\CognitoIdentityClient;
 
 use DataTables;
 use DateTime;
@@ -86,8 +86,14 @@ class ProductoController extends Controller
                     'action'])
                 ->make(true);
         }
+        // dd(count($data));
 
-        return view('productos.index');
+        if(count($data) > 0){
+            return view('productos.index');
+        }
+        else {
+            return redirect()->to('/importar');
+        }
     }
 
     public function importar(Request $request ){
@@ -327,14 +333,13 @@ class ProductoController extends Controller
             $token = $this->tokenExito();
             // dd($token);
             $ean = uniqid();
-            // $urlbase = 'https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn';
-            $urlbase = 'https://n8pu9xx2ba.execute-api.us-east-1.amazonaws.com/products-massive';
+            $urlbase = env('exito_base_uri');
             $url = $urlbase.'?culture=es-CO';
 
             foreach ($productos as $key => $ref) {
                 $ref = Producto::where('id', $id)->first();
                 Session::put('sku', $ref->seller_sku);
-                Session::put('idProd', $ref->id);
+                Session::put('idProd', $id);
 
                 $body = [
                     [
@@ -405,6 +410,7 @@ class ProductoController extends Controller
                     } else {
                         // echo "HTTP Code: {$httpCode}\nResponse: {$response}\n";
                         $data = json_decode($response, true);
+                        // dd($data);
                         // dd($data['data']['fileName']);
                         $fileName = $data['data']['fileName'];
                         Session::put('ean', $ean);
@@ -437,8 +443,7 @@ class ProductoController extends Controller
         $key = env('exito_key');
         $secret = env('exito_secret');
 
-        // $url = "https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/status/";
-        $url = 'https://n8pu9xx2ba.execute-api.us-east-1.amazonaws.com/products-massive/status/';
+        $url = env('exito_base_uri').'/status/';
 
         Session::put('url_status', $url);
 
@@ -452,8 +457,8 @@ class ProductoController extends Controller
                 'culture' => $culture,
             ],
             'json' => [
-                // 'IdSeller' => 14632,   // obligatorio
-                'IdSeller' => 14345,
+                'IdSeller' => 14632,   // obligatorio
+                // 'IdSeller' => 14345,
                 'fileName' => json_encode($name),
                 'ID'       => Session::get('idProd')
             ],
@@ -471,12 +476,18 @@ class ProductoController extends Controller
     }
 
     public function productCheck(  ){
-        $client = new \GuzzleHttp\Client();
+        $client = new Client();
 
-        $accessKey = env('exito_key');
-        $secretKey = env('exito_secret');
         $region = env('exito_region');
         $service = env('exito_service');
+        $accessKey = env('exito_key');
+        $secretKey = env('exito_secret');
+        $userPool = env('exito_userPoolId');
+        $authFlow = env('exito_AuthFlow');
+        $auth = base64_encode(env('exito_username').':'.env('exito_password'));
+
+        $credentials = new Credentials($accessKey, $secretKey);
+        $signer = new SignatureV4($service, $region);
 
         $ean = Session::get('ean');
         $sku = Session::get('sku');
@@ -487,53 +498,30 @@ class ProductoController extends Controller
         $amzDate = $now->format('Ymd\THis\Z'); // 20250818T183100Z
         $date = $now->format('Ymd'); 
 
-        // $url = "https://akaxxado2l.execute-api.us-east-1.amazonaws.com/products-massive-pdn/notifyproduct/{$fileName}";
-        $url = "https://n8pu9xx2ba.execute-api.us-east-1.amazonaws.com/products-massive/notifyproduct";
-        
-        $body = json_encode(
-            [
-                // "IdSeller" => 14632,
-                "Ean"=> $ean,
-                "SellerSku"=> $sku,
-                "Response"=> "ENABLED",
-                "Comment"=> "",
-                "Reason"=> "",
-                "IsUpdating"=> false
-            ]
-        );
+        $url = env('exito_base_uri')."/notifyproduct";
 
-        $accessKey = env("AWS_ACCESS_KEY_ID");
-        $secretKey = env("AWS_SECRET_ACCESS_KEY");
-        
-        $credentials = new Credentials($accessKey, $secretKey);
-        $signer      = new SignatureV4($service, $region);
-
-        $headers = [
-            "Content-Type" => "application/json",
-            "Host"         => parse_url($url, PHP_URL_HOST),
-        ];
-        
-        $method = "PATCH";
-        $awsRequest    = new Psr7Request($method, $url, $headers, $body);
-        $signedRequest = $signer->signRequest($awsRequest, $credentials);
-
-        $client   = new Client();
-        $response = $client->send($signedRequest);
-
-        $data = json_decode($response->getBody()->getContents(), true);
-
-        return response()->json($data);
-        return response()->json($data);
-            
-        dd( [
-            'success' => true,
-            'data'    => $data,
+        $body = json_encode([
+            "IdSeller" => 14632,
+            "Ean"=> (string) $ean,
+            "SellerSku"=> (string) $sku,
+            "Response"=> "Aprobado",
+            "Comment"=> "",
+            "Reason"=> "",
+            "IsUpdating"=> false
         ]);
 
-        // ------- /SIGN
-        
-        // return redirect()->route('productos.index')->with('status', 'Producto exportado a Exito satisfactoriamente | EAN '.json_encode($productos));
+        // Inicialización de cURL
+        $request = new \GuzzleHttp\Psr7\Request(
+            'PATCH',
+            $url,
+            ['Content-Type' => 'application/json'],
+            $body
+        );
 
+        $signedRequest = $signer->signRequest($request, $credentials);
+        $client = new Client();
+        $response = $client->send($signedRequest);
+        echo $response->getBody();
     }
 
     public function saveProductos( Request $request){
@@ -689,7 +677,7 @@ class ProductoController extends Controller
         $token = $array['AuthenticationResult']['IdToken'];
 
         Session::put('token', $token);
-
+        // dd($token);
         return $token;        
     }
 
