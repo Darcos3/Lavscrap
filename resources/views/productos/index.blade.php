@@ -51,12 +51,13 @@
           <table class="table table-bordered table-sm table-compact" style="width: 100%" id="items2">
             <thead>
               <th></th>
-              <th>Referencia</th>
-              <th>Id</th>
-              <th>Nombre</th>  
-              <th>Precio</th>  
-              <th>Stock</th>  
-              <th>Exportado</th>  
+              <th><i class="fa fa-sort-numeric-asc"></i> Id</th>
+              <th><i class="fa fa-dot-circle-o"></i> Referencia</th>
+              <th><i class="fa fa-barcode"></i> Código de Barras</th>
+              <th><i class="fa fa-list"></i> Nombre</th>  
+              <th><i class="fa fa-usd"></i> Precio</th>  
+              <th><i class="fa fa-cubes"></i> Stock</th>  
+              <th><i class="fa fa-cloud-upload"></i> Exportado</th>  
             </thead>  
           </table> 
         </div>
@@ -64,11 +65,12 @@
         <div class="table responsive tab-pane" id='ex'>
           <table class="table table-bordered table-sm table-compact" style="width: 100%" id="items3">
             <thead>
-              <th>Id</th>
-              <th>Referencia</th>
-              <th>Nombre</th>  
-              <th>Precio</th>  
-              <th>Stock</th>  
+              <th><i class="fa fa-sort-numeric-asc"></i> Id</th>
+              <th><i class="fa fa-dot-circle-o"></i> Referencia</th>
+              <th><i class="fa fa-barcode"></i> Código de Barras</th>
+              <th><i class="fa fa-list"></i> Nombre</th>  
+              <th><i class="fa fa-usd"></i> Precio</th>  
+              <th><i class="fa fa-cubes"></i> Stock</th> 
             </thead>
             <tbody></tbodY>  
           </table> 
@@ -157,6 +159,7 @@
          //},
           {data: 'seller_sku', name: 'seller_sku'},
           {data: 'product_id', name: 'product_id', orderable: false, searchable: true},
+          {data: 'codigo_barras', name: 'codigo_barras', orderable: false, searchable: true},
           {data: 'name', name: 'name'},
           {
             data: 'price', 
@@ -204,7 +207,9 @@
 
               let html = '';
               prodselec.forEach(e => { // 0
-                html = '<tr><td>'+e.id+'</td><td>'+e.seller_sku+'</td><td>'+e.name+'</td><td>$ '+Math.round(e.price)+'</td><td>'+e.stock+'</td></tr>';
+                let precio = Math.round(e.price);
+                precio = precio.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+                html = '<tr><td>'+e.id+'</td><td>'+e.seller_sku+'</td><td>'+e.codigo_barras+'</td><td>'+e.name+'</td><td>$ '+precio+'</td><td>'+e.stock+'</td></tr>';
                 data.push(html);
               }); // -0
               table.html(data);

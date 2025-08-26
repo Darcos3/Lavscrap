@@ -29,6 +29,7 @@ class Producto extends Model
         'price',
         'stock',
         'status',
+        'codigo_barras',
         'statusF',
         'statusE',
         'image'

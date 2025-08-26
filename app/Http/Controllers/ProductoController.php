@@ -34,9 +34,12 @@ class ProductoController extends Controller
     public function index( Request $request )
     { 
         Session::put('productos', null);
+        Session::put('exportados', null);
+        Session::put('productos_exp', null);
 
-        $data = Producto::where('price', '>' ,'0')
+        $data = Producto::where('price', '>', 0)
             ->where('stock', '>=', 1)
+            ->whereRaw('CHAR_LENGTH(codigo_barras) > 5')
             ->orderBy('price')
             ->get();
 
@@ -123,10 +126,18 @@ class ProductoController extends Controller
                 ],
             ]);
             $data = json_decode($response->getBody());
+
             array_push($items0, $data);
 
             foreach ($data as $key => $da) {
                 $price = $da->price[0]->price;
+                if($da->customFields != null){
+                    $codigoBarras = $da->customFields[0]->value;
+                }
+                else {
+                    $codigoBarras = $da->reference;
+                }
+
                 if(isset($da->inventory->availableQuantity)){
                     $stock = $da->inventory->availableQuantity;
                 }
@@ -154,12 +165,13 @@ class ProductoController extends Controller
                 }
 
                 $shipmentType = 'dropshipping';
-                $this->obtenerItems($da, $price, $stock, $images, $description, $status, $shipmentType);
+                $this->obtenerItems($da, $codigoBarras, $price, $stock, $images, $description, $status, $shipmentType);
             }
+
         }
     }
 
-    public function obtenerItems( $da, $price, $stock, $images, $description, $status, $shipmentType ){
+    public function obtenerItems( $da, $codigoBarras, $price, $stock, $images, $description, $status, $shipmentType ){
         $falab = new Producto([
             'seller_sku' => $da->reference,
             'name' => $da->name,
@@ -177,7 +189,7 @@ class ProductoController extends Controller
             'price' => $price,
             'stock' => $stock,
             'image' => $images,
-            // 'status' => $status,
+            'codigo_barras' => $codigoBarras,
             'statusF' => 0,
             'statusE' => 0,
             'shipment_type' => $shipmentType
@@ -189,12 +201,13 @@ class ProductoController extends Controller
 
     public function exportar(Request $request){
         $productos = [];
-        Session::get('productos');
+
         $client = new \GuzzleHttp\Client();
 
         foreach (json_decode($request->productos) as $key => $id) {
             array_push($productos, $id);
         }
+
         if( $request->falabella == 'falabella' ){
             array_push($productos, $request->producto);
             $conf = Configuracion::where('tipo', 'falabella')->first();
@@ -206,9 +219,14 @@ class ProductoController extends Controller
 
             foreach ($productos as $key => $ref) {
                 if( $ref != null ){
-                    $_fa = Producto::where('id', $ref)->first();
+                    
+                    $_fa = Producto::find($ref);
+                    $_fa->statusF = 1;
+                    $_fa->save();
+
                     array_push($exportados, $_fa->seller_sku);
                     Session::put('sku', $_fa->seller_sku);
+
                     $url = $conf->base_url.'?'.$_sign;
                     $data_1 =  [ 
                         'Product' => [
@@ -316,8 +334,7 @@ class ProductoController extends Controller
                             // return $response_i->getBody();
                         }
             
-                        $_fa->statusF = 1;
-                        $_fa->save();
+                        
 
                     } catch (\GuzzleHttp\Exception\RequestException $e) {
                         echo $e->getMessage();
@@ -325,25 +342,34 @@ class ProductoController extends Controller
                     }
                 }
             }
+
+            Session::put('exportados', json_encode($exportados));
+
             return redirect()->route('productos.index')->with('status', 
-            'Producto exportado a Falabella satisfactoriamente | Seller Sku'.json_encode($exportados));
+            'Producto exportado a Falabella satisfactoriamente | Seller Sku '.json_encode($exportados));
         }
 
         else if($request->exito == 'exito') {
             $token = $this->tokenExito();
-            // dd($token);
-            $ean = uniqid();
             $urlbase = env('exito_base_uri');
             $url = $urlbase.'?culture=es-CO';
+            $eans = [];
+            $exportados = [];
+            $fileNames = [];
 
             foreach ($productos as $key => $ref) {
                 $ref = Producto::where('id', $id)->first();
+                $precio = (string) number_format($ref->price,2);
+                $sku = Session::get('sku');
+                array_push($exportados, $ref->name);
+                
                 Session::put('sku', $ref->seller_sku);
                 Session::put('idProd', $id);
+                Session::put('precio', $precio);
 
                 $body = [
                     [
-                        "Ean"=> $ean,
+                        "Ean"=> Session::get('sku'),
                         "Name"=> $ref->name,
                         "Category"=> "27238",
                         "Brand"=> 'GENERICO',
@@ -389,62 +415,57 @@ class ProductoController extends Controller
 
                     $payload = json_encode($body);
                     $method = 'GET';
-                    // dd($hash['Authorization']);
 
-                    // Inicialización de cURL
                     $ch = curl_init($url);
                     curl_setopt($ch, CURLOPT_HTTPHEADER, [
                         'Content-Type: application/json',
                         "Authorization: {$token}"
-                        // "Authorization: {$hash['Authorization']}"
                     ]);
                     curl_setopt($ch, CURLOPT_POST, true);
                     curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
                     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 
-                    // Ejecución
                     $response = curl_exec($ch);
                     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
                     if (curl_errno($ch)) {
                         echo "Error de cURL: " . curl_error($ch);
                     } else {
-                        // echo "HTTP Code: {$httpCode}\nResponse: {$response}\n";
                         $data = json_decode($response, true);
                         // dd($data);
-                        // dd($data['data']['fileName']);
                         $fileName = $data['data']['fileName'];
-                        Session::put('ean', $ean);
-                        Session::put('fileName', $fileName);
-                        // return $data;
-                        // dd($data);
+                        array_push($fileNames, $fileName);
+                        array_push($eans, $sku);
                     }
                     curl_close($ch);
-                    return redirect()->to('/status-productos');
-                    
 
                 } catch (\GuzzleHttp\Exception\RequestException $e) {
                     echo $e->getMessage();
                     echo $e->getResponse()->getBody()->getContents();
                 }
             }
+            Session::put('eans', $sku);
+            Session::put('fileNames', $fileName);
+            Session::put('productos_exp', $exportados);
+            
+            $this->productStatus();
         }
     }
 
-    public function productStatus( Request $request ){
+    public function productStatus(  ){
         $client = new \GuzzleHttp\Client();
+
+        $exp = Session::get('exportados');
+
+        Session::put('eans', $sku);
+        Session::put('fileNames', $fileName);
+        Session::put('productos_exp', $exportados);
+
+        dd($exp);
+
         $name = str_replace('"','',Session::get('fileName'));
         $token = $this->tokenExito();
-        $now = new DateTime('now', new DateTimeZone('UTC'));
-        $amzDate = $now->format('Ymd\THis\Z'); // 20250818T183100Z
-        $date = $now->format('Ymd'); 
         $culture = '?culture=es-CO';
-        $region  = 'us-east-1';      // debe ser igual al endpoint
-        $service = 'execute-api'; 
-        $key = env('exito_key');
-        $secret = env('exito_secret');
-
         $url = env('exito_base_uri').'/status/';
-
         Session::put('url_status', $url);
 
         $response = $client->request('GET', $url, [
@@ -457,72 +478,137 @@ class ProductoController extends Controller
                 'culture' => $culture,
             ],
             'json' => [
-                'IdSeller' => 14632,   // obligatorio
-                // 'IdSeller' => 14345,
+                'IdSeller' => 14632,
                 'fileName' => json_encode($name),
                 'ID'       => Session::get('idProd')
             ],
         ]);
 
         $data = json_decode($response->getBody()->getContents(), true);
+
         $status = $data['data']['status'];
         if( $status === 1 ){
-            return redirect()->to('/status-productos');
+            return redirect()->route('status.productos');
         }
         else {
             $this->productCheck();
-            // return $status;
         }
     }
 
-    public function productCheck(  ){
+    public function productCheck( Request $request ){
         $client = new Client();
 
         $region = env('exito_region');
         $service = env('exito_service');
         $accessKey = env('exito_key');
         $secretKey = env('exito_secret');
-        $userPool = env('exito_userPoolId');
+        $userPoolId = env('exito_userPoolId');
         $authFlow = env('exito_AuthFlow');
+        $token = $this->tokenExito();
         $auth = base64_encode(env('exito_username').':'.env('exito_password'));
-
-        $credentials = new Credentials($accessKey, $secretKey);
-        $signer = new SignatureV4($service, $region);
-
+        $clientId = env('exito_clientId');
         $ean = Session::get('ean');
         $sku = Session::get('sku');
         $token = $this->tokenExito();
         $fileName = str_replace('"','',Session::get('fileName'));
-        
-        $now = new DateTime('now', new DateTimeZone('UTC'));
-        $amzDate = $now->format('Ymd\THis\Z'); // 20250818T183100Z
-        $date = $now->format('Ymd'); 
 
-        $url = env('exito_base_uri')."/notifyproduct";
+        try {
+            $body = json_encode([
+                "IdSeller" => 14632,
+                "Ean"=> (string) $sku,
+                "SellerSku"=> (string) $sku,
+                "Response"=> "Aprobado",
+                "Comment"=> "",
+                "Reason"=> "",
+                "IsUpdating"=> true
+            ]);
 
-        $body = json_encode([
-            "IdSeller" => 14632,
-            "Ean"=> (string) $ean,
-            "SellerSku"=> (string) $sku,
-            "Response"=> "Aprobado",
-            "Comment"=> "",
-            "Reason"=> "",
-            "IsUpdating"=> false
-        ]);
+            $jwksUrl = "https://cognito-idp.$region.amazonaws.com/$userPoolId/.well-known/jwks.json";
+            $jwks = json_decode(file_get_contents($jwksUrl), true);
 
-        // Inicialización de cURL
-        $request = new \GuzzleHttp\Psr7\Request(
-            'PATCH',
-            $url,
-            ['Content-Type' => 'application/json'],
-            $body
-        );
+            $decoded = \Firebase\JWT\JWT::decode($token, \Firebase\JWT\JWK::parseKeySet($jwks));
 
-        $signedRequest = $signer->signRequest($request, $credentials);
-        $client = new Client();
-        $response = $client->send($signedRequest);
-        echo $response->getBody();
+            if ($decoded->aud !== $clientId) {
+                return response()->json(['error' => 'Token inválido (audiencia)'], 401);
+            }
+            return redirect()->route('notyofer.productos');
+        } catch (\Exception $e) {
+            return response()->json(['error' => 'Token inválido', 'details' => $e->getMessage()], 401);
+        }
     }
+
+    public function notifyOffer(Request $request){
+        $client = new Client();
+
+        $exportados = Session::get('exportados');
+        $region = env('exito_region');
+        $service = env('exito_service');
+        $accessKey = env('exito_key');
+        $secretKey = env('exito_secret');
+        $userPoolId = env('exito_userPoolId');
+        $authFlow = env('exito_AuthFlow');
+        $token = $this->tokenExito();
+        $auth = base64_encode(env('exito_username').':'.env('exito_password'));
+        $clientId = env('exito_clientId');
+        $ean = Session::get('ean');
+        $sku = Session::get('sku');
+        $fileName = str_replace('"','',Session::get('fileName'));
+        $culture = "?culture=es-CO";
+        $precio = str_replace(",","",Session::get('precio'));
+        try {
+            
+            $url = "https://af2jnwlpmg.execute-api.us-east-1.amazonaws.com/OfferExternal-pdn{$culture}";
+
+            $body = [
+                "IdSeller" => 14632,
+                "ListOffers"=> [
+                    [
+                        "EAN" => (string) $sku,
+                        "SellerSku"=> (string) $sku,
+                        "DiscountPrice"=> $precio,
+                        "AverageFreightCost"=> $precio,
+                        "Price"=> $precio,
+                        "PromiseDelivery"=> "1 a 10",
+                        "Warranty"=> 50,
+                        "IsFreeShipping"=> 0,
+                        "IsEnviosExito"=> 0,
+                        "IsFreightCalculator"=> 0,
+                        "IsLogisticsExito"=> 0,
+                        "IsUpdatedStock"=> 1,
+                        "Currency"=> "COP",
+                        "Periodicity"=> 1,
+                    ]
+                ]
+            ];
+
+            $response = $client->request('PATCH', $url, [
+                'headers' => [
+                    'Authorization' => "{$token}",
+                    'Content-Type'  => 'application/json',
+                ],
+                'json' => $body
+            ]);
+
+            $resp = response()->json([
+                'status'   => $response->getStatusCode(),
+                'response' => json_decode($response->getBody(), true),
+            ]);
+            
+            // dd($resp);
+
+        } catch (\Exception $e) {
+            $resp = response()->json([
+                'error'   => 'Error notificando oferta',
+                'message' => $e->getMessage(),
+            ], 500);
+        }
+
+        // dd($exportados);
+
+        return redirect()->route('productos.index')->with('status', 
+                'Producto(s) exportado(s) al Éxito.com satisfactoriamente | EAN '.$exportados);
+    }
+
 
     public function saveProductos( Request $request){
         $prod = $request->data;

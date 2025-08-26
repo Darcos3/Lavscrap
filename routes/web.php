@@ -41,6 +41,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/get-productos', [ProductoController::class, 'getProductosSession'])->name('get.productos');
     Route::get('/count-productos', [ProductoController::class, 'countProductos'])->name('count.productos');
     Route::get('/status-productos', [ProductoController::class, 'productStatus'])->name('status.productos');
+    Route::get('/check-productos', [ProductoController::class, 'productCheck'])->name('check.productos');
+    Route::get('/notyofer-productos', [ProductoController::class, 'notifyOffer'])->name('notyofer.productos');
+    
 
     /*********
      * WEBSCRAPING

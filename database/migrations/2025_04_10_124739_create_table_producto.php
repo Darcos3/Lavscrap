@@ -32,6 +32,7 @@ return new class extends Migration
             $table->string('operator_code')->nullable();
             $table->string('price')->nullable();
             $table->string('stock')->nullable();
+            $table->string('codigo_barras')->nullable();
             $table->string('statusF')->nullable();
             $table->string('statusE')->nullable();
             $table->text('image')->nullable();
