@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Configuracion;
+use App\Models\Producto;
+
+use Session;
 
 class ConfiguracionController extends Controller
 {
@@ -17,6 +20,9 @@ class ConfiguracionController extends Controller
         $config = Configuracion::where('tipo', 'alegra')->first();
         $fala = Configuracion::where('tipo', 'falabella')->first();
         $exito = Configuracion::where('tipo', 'exito')->first();
+
+        $f = Session::put('count_f', count(Producto::where('statusF', '1')->get()));
+        $e = Session::put('count_e', count(Producto::where('statusE', '1')->get()));
 
         return view('configuracion.index', compact('config', 'fala', 'exito'));
     }

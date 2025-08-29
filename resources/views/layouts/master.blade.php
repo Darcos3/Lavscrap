@@ -1,3 +1,8 @@
+<?php 
+  $t = null;
+  $count_f = Session::get('count_f');
+  $count_e = Session::get('count_e');
+?> 
 <!doctype html>
 <html lang="en" data-bs-theme="auto">
 
@@ -7,7 +12,8 @@
   <meta name="description" content="">
   <meta name="author" content="Alto Sentido | Electroventas">
   <title>Electroventas | @yield('title')</title>
-
+  
+  <link rel="shortcut icon" href="{{ asset('img/icon2.png') }}">
   <link href="{{ asset('inspinia/css/bootstrap.css') }}" rel="stylesheet">
   <link href="{{ asset('inspinia/css/animate.css') }}" rel="stylesheet">
   <link href="{{ asset('inspinia/css/styles.css') }}" rel="stylesheet">
@@ -16,6 +22,12 @@
   <style>
     .salir { border: none !important; margin-top: 15px; font-weight: bolder;  }
     .icon { width: 40px; height: 40px; margin-left: auto; margin-right: auto; }
+    .txt-r { margin-left: 20% !important }
+    .falabella, .falabella:hover, .falabella.active { background-color: #AAD63E; color: #111 !important; text-shadow: 1px 2px 3px #333; }
+    .exito, .exito:hover, .exito.active { background-color: #eaea0e; color: #333 !important;  font-weight: bolder; }
+   
+    .lbl-falabella { color: #AAD63E; text-shadow: 1px 2px 3px #333;  }
+    .lbl-exito { color: #eaea0e; text-shadow: 1px 2px 3px #333;  }
   </style>
   @yield('styles')
 </head>
@@ -41,10 +53,33 @@
                     </div>
                 </li>
                 <li @if( Route::is('configuracion.index') ) class='active' @endif>
-                    <a href="{{ route('configuracion.index') }}"><i class="fa fa-th"></i> <span class="nav-label">Configuración</span> </a>
+                    <a href="{{ route('configuracion.index') }}"><i class="fa fa-cogs fa-2x"></i> <span class="nav-label">Configuración</span> </a>
                 </li>
-                <li @if( Route::is('productos.index') ) class='active' @endif>
-                  <a href="{{ route('productos.index') }}"><i class="fa fa-cubes"></i> <span class="nav-label">Productos</span></a>
+                {{-- Usuarios --}}
+                <li @if( Route::is('usuarios.index') || Route::is('usuario.ver') ) class='active' @endif>
+                  <a href="{{ route('usuarios.index') }}"><i class="fa fa-users fa-2x"></i> <span class="nav-label">Usuarios</span></a>
+                </li>
+                {{-- Productos --}}
+                <li @if( Route::is('productos.index' || 'productos.view') ) class='active' @endif>
+                  <a href="{{ route('productos.index') }}"><i class="fa fa-cubes fa-2x"></i> <span class="nav-label">Productos</span></a>
+                </li>
+                {{-- Exportaciones --}}
+                <li @if( Route::is('status.F') ) class='active' @endif>
+                  <a href="{{ Route('status.F') }}">
+                      <i class="fa fa-th lbl-falabella"></i> 
+                      <span class="nav-label lbl-falabella">Falabella</span> 
+                      <small @if($count_f > 0) class="txt-r label falabella" @else class="txt-r label" @endif">{{ $count_f }}</small>
+                    </a>
+                </li>
+                <li @if( Route::is('status.E') ) class='active' @endif>
+                  <a href="{{ Route('status.E') }}">
+                    <i class="fa fa-exclamation lbl-exito"></i> 
+                    <span class="nav-label lbl-exito">Exito</span> 
+                    <small @if($count_e > 0) class="txt-r label exito" @else class="txt-r label" @endif">{{ $count_e }}</small></a>
+                </li>
+                {{-- Bitacora --}}
+                <li @if( Route::is('bitacoras.index') || Route::is('bitacoras.ver') ) class='active' @endif>
+                  <a href="{{ route('bitacoras.index') }}"><i class="fa fa-book fa-2x"></i> <span class="nav-label">Bitácoras</span></a>
                 </li>
             </ul>
         </div>
@@ -68,7 +103,10 @@
         </div>
             <div class="row wrapper border-bottom white-bg page-heading">
                 <div class="col-sm-8">
-                    <h2>@yield('title')</h2>
+                    <h2>
+                      <i class="@yield('icono')"></i> 
+                      @yield('title')
+                    </h2>
                 </div>
                 <div class="col-sm-4 text-right">
                     @yield('actions')

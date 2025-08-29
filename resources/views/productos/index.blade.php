@@ -1,4 +1,5 @@
 @extends('layouts.master')
+@section('icono', 'fa fa-cubes')
 @section('title', 'Productos')
 
 @section('styles')
@@ -10,30 +11,46 @@
  .btn:hover { opacity: 0.8 !important; cursor: pointer;}
  .btn-link { border: 1px solid red !important; }
  #dt-search-0 { border-radius: 8px !important; border: 1px solid #999; }
+ .alert-success { color: #3c763d; background-color: #dff0d8; border-color: #d6e9c6; margin-top: 90px; margin-left: 30px; margin-right: 30px; }
+ .instrucciones { margin-left: 30px; margin-right: 30px; margin-top: 0px; margin-bottom: 0px !important }
 </style>
 @endsection
 
 @section('content')
-
-  @if( session('status') )
-    <div class="alert alert-success">
-      <strong>{{ session('status') }}</strong>
+  <div class="row wrapper border-bottom white-bg page-heading">
+    <div class="col-lg-12">
+        <h2><i class="fa fa-cloud-download"></i> Productos importados de Alegra</h2>
+        <ol class="breadcrumb">
+            <li>
+            </li>
+        </ol>
     </div>
-  @endif
+    <div class="row">
+      @if( session('status') )
+        <div class="alert alert-success">
+          <strong>{{ session('status') }}</strong>
+        </div>
+      @endif
+    </div>
 
-  <div class="alert alert-default" role="alert">
-    <strong>Instrucciones:</strong><br>
-    <p class="text-justify">Seleccione los elementos que desea exportar, luego seleccione el boton para continuar con el proceso.</p> 
-    @section('actions')
-      <br><br>
-      {{-- <button class="btn btn-success btn-sm text-uppercase" id="exp" data-toggle="modal" data-target="#expModal">Exportar productos</button> --}}
-    @endsection
+    <div class="row">
+      <div class="alert alert-info instrucciones" role="alert">
+        <strong>Instrucciones:</strong><br>
+        <p class="text-justify">Seleccione los elementos que desea exportar, luego seleccione el boton para continuar con el proceso.</p> 
+      @section('actions')
+        <br><br>
+      @endsection
+    </div>
+    </div>
   </div>
-
+  
   <div class='tabs-container'>
     <div class="row g-4 mb-4">
 
-      <ul class="nav nav-tabs">
+      
+
+      <div class="tab-content">
+        <ul class="nav nav-tabs">
           <li class="active">
               <a data-toggle="tab" href="#pr"><i class="fa fa-cubes"></i> Productos</a>
           </li>
@@ -43,14 +60,13 @@
                 <button class="btn btn-danger btn-outline btn-xs text-uppercase" id="eli" data-toggle="modal" data-target="#eliModal">Quitar productos</button>
               </a> 
           </li>
-      </ul>
-
-      <div class="tab-content">
+        </ul>
 
         <div class="table responsive tab-pane active" id='pr'>
           <table class="table table-bordered table-sm table-compact" style="width: 100%" id="items2">
             <thead>
               <th></th>
+              <th><i class="fa fa-sort-numeric-asc"></i> Imagen</th>
               <th><i class="fa fa-sort-numeric-asc"></i> Id</th>
               <th><i class="fa fa-dot-circle-o"></i> Referencia</th>
               <th><i class="fa fa-barcode"></i> Código de Barras</th>
@@ -59,12 +75,25 @@
               <th><i class="fa fa-cubes"></i> Stock</th>  
               <th><i class="fa fa-cloud-upload"></i> Exportado</th>  
             </thead>  
+
+            <tfoot>
+              <th></th>
+              <th><i class="fa fa-sort-numeric-asc"></i> Imagen</th>
+              <th><i class="fa fa-sort-numeric-asc"></i> Id</th>
+              <th><i class="fa fa-dot-circle-o"></i> Referencia</th>
+              <th><i class="fa fa-barcode"></i> Código de Barras</th>
+              <th><i class="fa fa-list"></i> Nombre</th>  
+              <th><i class="fa fa-usd"></i> Precio</th>  
+              <th><i class="fa fa-cubes"></i> Stock</th>  
+              <th><i class="fa fa-cloud-upload"></i> Exportado</th>  
+            </tfoot>  
           </table> 
         </div>
 
         <div class="table responsive tab-pane" id='ex'>
           <table class="table table-bordered table-sm table-compact" style="width: 100%" id="items3">
             <thead>
+              <th><i class="fa fa-sort-numeric-asc"></i> Imagen</th>
               <th><i class="fa fa-sort-numeric-asc"></i> Id</th>
               <th><i class="fa fa-dot-circle-o"></i> Referencia</th>
               <th><i class="fa fa-barcode"></i> Código de Barras</th>
@@ -146,19 +175,14 @@
               return "<input type='checkbox' name='producto[]' class='producto' value='"+data+"' id='"+data+"'>";
             }
           },
-         //{ 
-           //data: 'image',
-           //render: function(data, type, row, meta){
-            //if( data == null ){
-               //return '<img src="{{ asset('img/void.png') }}" class="img fluid rounded" style="width: 50px; height: 50px;">'
-             //}
-             //else {
-               //return `<img src="${data}" class="img fluid rounded" style="width: 50px; height: 50px;">`
-             //}
-           //}
-         //},
+         { 
+           data: 'image',
+           render: function(data, type, row, meta){
+              return "<img src='"+data+"' class='img img-responsive round' style='width: 50px; height: 50px'>";
+           }
+         },
+          {data: 'id', name: 'id', orderable: false, searchable: true},
           {data: 'seller_sku', name: 'seller_sku'},
-          {data: 'product_id', name: 'product_id', orderable: false, searchable: true},
           {data: 'codigo_barras', name: 'codigo_barras', orderable: false, searchable: true},
           {data: 'name', name: 'name'},
           {
@@ -167,7 +191,18 @@
               return '$ '+formatNumber(Math.round(data));
             }
           },
-          {data: 'stock', name: 'stock'},
+          { 
+           data: 'stock',
+           render: function(data, type, row, meta){
+              if(data < 2){
+                return data +" Unidad"
+              }
+              else {
+                return data +" Unidades"
+              }
+           }
+         },
+
           {data: 'action', name: 'action', orderable: false, searchable: false},
         ]
       })
@@ -206,10 +241,26 @@
               });
 
               let html = '';
+              let unidad = null;
+
               prodselec.forEach(e => { // 0
                 let precio = Math.round(e.price);
+                if(e.stock < 2){
+                  unidad = ' Unidad';
+                }
+                else {
+                  unidad = " Unidades";
+                }
+
+                if( e.image == null ){
+                  imagen = "img/void.png";
+                }
+                else {
+                  imagen = e.image;
+                }
+
                 precio = precio.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-                html = '<tr><td>'+e.id+'</td><td>'+e.seller_sku+'</td><td>'+e.codigo_barras+'</td><td>'+e.name+'</td><td>$ '+precio+'</td><td>'+e.stock+'</td></tr>';
+                html = '<tr><td><img src='+imagen+' class="img img-responsive round" style="width: 60px; height: 60px"></td><td>'+e.id+'</td><td>'+e.seller_sku+'</td><td>'+e.codigo_barras+'</td><td>'+e.name+'</td><td>$ '+precio+'</td><td>'+e.stock+unidad+'</td></tr>';
                 data.push(html);
               }); // -0
               table.html(data);

@@ -4,6 +4,10 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ProductoController;
 use App\Http\Controllers\ConfiguracionController;
 use App\Http\Controllers\ScraperController;
+use App\Http\Controllers\RolController;
+use App\Http\Controllers\BitacoraController;
+use App\Http\Controllers\ExportacionesController;
+use App\Http\Controllers\UserController;
 /*
 |--------------------------------------------------------------------------
 | Web Routes
@@ -43,12 +47,40 @@ Route::middleware('auth')->group(function () {
     Route::get('/status-productos', [ProductoController::class, 'productStatus'])->name('status.productos');
     Route::get('/check-productos', [ProductoController::class, 'productCheck'])->name('check.productos');
     Route::get('/notyofer-productos', [ProductoController::class, 'notifyOffer'])->name('notyofer.productos');
+    Route::get('/ver-productos-{id}', [ProductoController::class, 'view'])->name('ver.productos');
+    
+    /* ====================================================================================================
+    * EXPORTACIONES
+    ====================================================================================================== */
+    Route::get('/statusF', [ExportacionesController::class, 'statusF'])->name('status.F');
+    Route::get('/statusE', [ExportacionesController::class, 'statusE'])->name('status.E');
+
+    /* ====================================================================================================
+    * WEBSCRAPPING
+    ====================================================================================================== */
+    Route::get('/scrap', [ScraperController::class, 'index'])->name('scrap.index');
+
+    /* ====================================================================================================
+    * BITACORA
+    ====================================================================================================== */
+    Route::get('bitacoras', [BitacoraController::class, 'index'])->name('bitacoras.index');
+    Route::get('bitacora-ver-{id}', [BitacoraController::class, 'show'])->name('bitacora.ver');
     
 
-    /*********
-     * WEBSCRAPING
-    */
-    Route::get('/scrap', [ScraperController::class, 'index'])->name('scrap.index');
+    /* ====================================================================================================
+    * ROLES
+    ====================================================================================================== */
+    Route::get('rol-ver-{id}', [RolController::class, 'show'])->name('roles.ver');
+
+    /* ====================================================================================================
+    * USUARIOS
+    ====================================================================================================== */
+    Route::get('usuarios', [UserController::class, 'index'])->name('usuarios.index');
+    Route::get('usuario-ver-{id}', [UserController::class, 'show'])->name('usuario.ver');
+    Route::get('usuario-bitacora-{id}', [UserController::class, 'bitacoraUsuario'])->name('usuario.bitacora');
+    Route::get('roles', [UserController::class, 'rolesIndex'])->name('roles.index');
+
+
 });
 
 Auth::routes();

@@ -24,6 +24,9 @@ use GuzzleHttp\HandlerStack;
 
 use Aws\CognitoIdentity\CognitoIdentityClient;
 
+use App\Models\Bitacora;
+
+use Auth;
 use DataTables;
 use DateTime;
 use Session;
@@ -36,6 +39,9 @@ class ProductoController extends Controller
         Session::put('productos', null);
         Session::put('exportados', null);
         Session::put('productos_exp', null);
+
+        $f = Session::put('count_f', count(Producto::where('statusF', '1')->get()));
+        $e = Session::put('count_e', count(Producto::where('statusE', '1')->get()));
 
         $data = Producto::where('price', '>', 0)
             ->where('stock', '>=', 1)
@@ -55,20 +61,21 @@ class ProductoController extends Controller
         if ($request->ajax()) {
             return DataTables::of($prods)->addIndexColumn()
                 ->addColumn('image', function($row){
-                    
-                    // $headers = $request->header($row->image);
+                    $image = $row->image;
+                    $notImage = "img/void.png";
 
-                    // if( @get_headers($row->image) ){
-                    //     $image = '<img src="'.$row->image.'" class="img responsive img-rounded productos" style="width: 50px; height: 50px;">';
-                    // }
-                    // else {
-                    //     $path = asset('img/void.png') ;
-                    //     $image = '<img src="'.$path.'" class="img responsive img-rounded productos" style="width: 50px; height: 50px;">';
-                    // }
-
-                    // return '<p>'.$headers.'</p>';
+                    if($image == null){
+                        $imagen = $notImage;
+                    }
+                    else {
+                        $imagen = $image;
+                    }
+                    return $imagen;
                 })
                 ->addColumn('action', function($row){
+                    $ruta = "/ver-productos-".$row->id;
+                    $name = $row->name;
+
                     if( $row->statusF == 0 ){
                         $btn = '<a href="javascript:void(0)" class="btn btn-success btn-outline btn-xs text-uppercase">falabella</a>';
                     }
@@ -82,10 +89,12 @@ class ProductoController extends Controller
                     else {
                         $btn2 = '<a href="javascript:void(0)" class="btn btn-warning btn-xs text-uppercase">exito</a>';
                     }
-                    return $btn.' '.$btn2;
+
+                    $btn3 = "<a href='".$ruta."' class='btn btn-info btn-outline btn-xs text-uppercase' title='Ver '".$name."'><i class='fa fa-eye'></i> Ver</a>";
+
+                    return $btn.' '.$btn2.' '.$btn3;
                 })
-                ->rawColumns([
-                    // 'image',
+                ->rawColumns(['image',
                     'action'])
                 ->make(true);
         }
@@ -99,12 +108,27 @@ class ProductoController extends Controller
         }
     }
 
+    public function view( $id ){
+        $producto = Producto::find($id);
+        
+        return view('productos.view', compact('producto'));
+    }
+
     public function importar(Request $request ){
         return view('productos.importar');
     }
 
     public function countProductos(Request $request ){
         $p = Producto::all();
+
+        // == Inyeccion en bitacora
+        Bitacora::Create([
+            'elemento' => 'Productos',
+            'descripcion' => 'El usuario '. Auth::user()->name . " ha generado la captación de ".count($p)." desde Alegra",
+            'accion' => 'Captación de productos',
+        ]);
+        // == / Fin  de Inyeccion en bitacora
+
         return json_encode(count($p));
     }
 
@@ -165,6 +189,7 @@ class ProductoController extends Controller
                 }
 
                 $shipmentType = 'dropshipping';
+
                 $this->obtenerItems($da, $codigoBarras, $price, $stock, $images, $description, $status, $shipmentType);
             }
 
@@ -345,6 +370,15 @@ class ProductoController extends Controller
 
             Session::put('exportados', json_encode($exportados));
 
+            // == Inyeccion en bitacora
+            Bitacora::Create([
+                'elemento' => 'Exportacion',
+                'descripcion' => 'El usuario '.Auth::user()->name . " ha exportado ".count($productos)." productos a Falabella",
+                'accion' => 'Exportación de productos',
+            ]);
+            // == / Fin  de Inyeccion en bitacora
+
+
             return redirect()->route('productos.index')->with('status', 
             'Producto exportado a Falabella satisfactoriamente | Seller Sku '.json_encode($exportados));
         }
@@ -356,25 +390,27 @@ class ProductoController extends Controller
             $eans = [];
             $exportados = [];
             $fileNames = [];
+            Session::put('productos_exp', $productos);
 
             foreach ($productos as $key => $ref) {
-                $ref = Producto::where('id', $id)->first();
-                $precio = (string) number_format($ref->price,2);
-                $sku = Session::get('sku');
-                array_push($exportados, $ref->name);
+                $prod = Producto::find($ref);
                 
-                Session::put('sku', $ref->seller_sku);
-                Session::put('idProd', $id);
+                $precio = (string) number_format($prod->price,2);
+                $sku = Session::get('sku');
+                array_push($exportados, $prod);
+                
+                Session::put('sku', $prod->seller_sku);
+                Session::put('idProd', $prod->id);
                 Session::put('precio', $precio);
 
                 $body = [
                     [
                         "Ean"=> Session::get('sku'),
-                        "Name"=> $ref->name,
+                        "Name"=> $prod->name,
                         "Category"=> "27238",
                         "Brand"=> 'GENERICO',
-                        "Description"=> "<p>".$ref->description."</p>",
-                        "KeyWords"=> \Str::slug($ref->name),
+                        "Description"=> "<p>".$prod->description."</p>",
+                        "KeyWords"=> \Str::slug($prod->name),
                         "PackageHeight"=> "11",
                         "PackageLength"=> "21",
                         "PackageWidth"=> "34",
@@ -401,214 +437,76 @@ class ProductoController extends Controller
                         "EanCombo" => null,
                         "features" => [
                             [
-                                "key" => $ref->category, 
-                                "value" => $ref->category
+                                "key" => $prod->category, 
+                                "value" => $prod->category
                             ]
                         ]
                     ]
                 ];
 
-                try {
-                    $_ref= Producto::find($id);
-                    $_ref->statusE = 1;
-                    $_ref->save();
+                $payload = json_encode($body);
+                $method = 'GET';
+                $fileName = null;
 
-                    $payload = json_encode($body);
-                    $method = 'GET';
-
-                    $ch = curl_init($url);
-                    curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                        'Content-Type: application/json',
-                        "Authorization: {$token}"
-                    ]);
-                    curl_setopt($ch, CURLOPT_POST, true);
-                    curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
-                    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-
-                    $response = curl_exec($ch);
-                    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-                    if (curl_errno($ch)) {
-                        echo "Error de cURL: " . curl_error($ch);
-                    } else {
-                        $data = json_decode($response, true);
-                        // dd($data);
+                $ch = curl_init($url);
+                curl_setopt($ch, CURLOPT_HTTPHEADER, [
+                    'Content-Type: application/json',
+                    "Authorization: {$token}"
+                ]);
+                curl_setopt($ch, CURLOPT_POST, true);
+                curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                
+                $response = curl_exec($ch);
+                $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                if (curl_errno($ch)) {
+                    echo "Error de cURL: " . curl_error($ch);
+                } else {
+                    $data = json_decode($response, true);
+                    if (isset($data['data']['fileName'])) {
                         $fileName = $data['data']['fileName'];
-                        array_push($fileNames, $fileName);
-                        array_push($eans, $sku);
-                    }
-                    curl_close($ch);
-
-                } catch (\GuzzleHttp\Exception\RequestException $e) {
-                    echo $e->getMessage();
-                    echo $e->getResponse()->getBody()->getContents();
+                    } else {
+                        $fileName = null;
+                    };
                 }
+                curl_close($ch);
             }
-            Session::put('eans', $sku);
-            Session::put('fileNames', $fileName);
-            Session::put('productos_exp', $exportados);
-            
-            $this->productStatus();
-        }
-    }
 
-    public function productStatus(  ){
-        $client = new \GuzzleHttp\Client();
-
-        $exp = Session::get('exportados');
-
-        Session::put('eans', $sku);
-        Session::put('fileNames', $fileName);
-        Session::put('productos_exp', $exportados);
-
-        dd($exp);
-
-        $name = str_replace('"','',Session::get('fileName'));
-        $token = $this->tokenExito();
-        $culture = '?culture=es-CO';
-        $url = env('exito_base_uri').'/status/';
-        Session::put('url_status', $url);
-
-        $response = $client->request('GET', $url, [
-            'headers' => [
-                'Authorization' => $token,
-                'Accept'        => 'application/json',
-                'Content-Type'  => 'application/json',
-            ],
-            'query' => [
-                'culture' => $culture,
-            ],
-            'json' => [
-                'IdSeller' => 14632,
-                'fileName' => json_encode($name),
-                'ID'       => Session::get('idProd')
-            ],
-        ]);
-
-        $data = json_decode($response->getBody()->getContents(), true);
-
-        $status = $data['data']['status'];
-        if( $status === 1 ){
-            return redirect()->route('status.productos');
-        }
-        else {
-            $this->productCheck();
-        }
-    }
-
-    public function productCheck( Request $request ){
-        $client = new Client();
-
-        $region = env('exito_region');
-        $service = env('exito_service');
-        $accessKey = env('exito_key');
-        $secretKey = env('exito_secret');
-        $userPoolId = env('exito_userPoolId');
-        $authFlow = env('exito_AuthFlow');
-        $token = $this->tokenExito();
-        $auth = base64_encode(env('exito_username').':'.env('exito_password'));
-        $clientId = env('exito_clientId');
-        $ean = Session::get('ean');
-        $sku = Session::get('sku');
-        $token = $this->tokenExito();
-        $fileName = str_replace('"','',Session::get('fileName'));
-
-        try {
-            $body = json_encode([
-                "IdSeller" => 14632,
-                "Ean"=> (string) $sku,
-                "SellerSku"=> (string) $sku,
-                "Response"=> "Aprobado",
-                "Comment"=> "",
-                "Reason"=> "",
-                "IsUpdating"=> true
+            // == Inyeccion en bitacora
+            Bitacora::Create([
+                'elemento' => 'Exportacion',
+                'descripcion' => 'El usuario '.Auth::user()->name . " ha exportado ".count($exportados)." productos al Exito.com",
+                'accion' => 'Exportación de productos',
             ]);
+            // == / Fin  de Inyeccion en bitacora
 
-            $jwksUrl = "https://cognito-idp.$region.amazonaws.com/$userPoolId/.well-known/jwks.json";
-            $jwks = json_decode(file_get_contents($jwksUrl), true);
+            $exps = [];
+            $ids = [];
+            foreach($productos as $key => $ref){
+                $prod = Producto::find($ref);
+                $name = $prod->name;
+                $id = $prod->id;
+                $prod->statusE = 1;
+                $prod->save();
 
-            $decoded = \Firebase\JWT\JWT::decode($token, \Firebase\JWT\JWK::parseKeySet($jwks));
-
-            if ($decoded->aud !== $clientId) {
-                return response()->json(['error' => 'Token inválido (audiencia)'], 401);
+                array_push($exps, $prod->codigo_barras);
+                array_push($ids, $id);
+                $this->productStatus($id, $fileName);
             }
-            return redirect()->route('notyofer.productos');
-        } catch (\Exception $e) {
-            return response()->json(['error' => 'Token inválido', 'details' => $e->getMessage()], 401);
+
+            Session::put('fileNames', $fileNames);
+
+
+            if(count($exportados) > 1){
+                return redirect()->route('productos.index')->with('status', 
+                'Producto(s) exportado(s) al Éxito.com satisfactoriamente | EAN '.json_encode($exps));
+            }
+            else {
+                return redirect()->route('productos.index')->with('status', 
+                'Producto exportado al Éxito.com satisfactoriamente | EAN '.json_encode($exps));
+            }
         }
     }
-
-    public function notifyOffer(Request $request){
-        $client = new Client();
-
-        $exportados = Session::get('exportados');
-        $region = env('exito_region');
-        $service = env('exito_service');
-        $accessKey = env('exito_key');
-        $secretKey = env('exito_secret');
-        $userPoolId = env('exito_userPoolId');
-        $authFlow = env('exito_AuthFlow');
-        $token = $this->tokenExito();
-        $auth = base64_encode(env('exito_username').':'.env('exito_password'));
-        $clientId = env('exito_clientId');
-        $ean = Session::get('ean');
-        $sku = Session::get('sku');
-        $fileName = str_replace('"','',Session::get('fileName'));
-        $culture = "?culture=es-CO";
-        $precio = str_replace(",","",Session::get('precio'));
-        try {
-            
-            $url = "https://af2jnwlpmg.execute-api.us-east-1.amazonaws.com/OfferExternal-pdn{$culture}";
-
-            $body = [
-                "IdSeller" => 14632,
-                "ListOffers"=> [
-                    [
-                        "EAN" => (string) $sku,
-                        "SellerSku"=> (string) $sku,
-                        "DiscountPrice"=> $precio,
-                        "AverageFreightCost"=> $precio,
-                        "Price"=> $precio,
-                        "PromiseDelivery"=> "1 a 10",
-                        "Warranty"=> 50,
-                        "IsFreeShipping"=> 0,
-                        "IsEnviosExito"=> 0,
-                        "IsFreightCalculator"=> 0,
-                        "IsLogisticsExito"=> 0,
-                        "IsUpdatedStock"=> 1,
-                        "Currency"=> "COP",
-                        "Periodicity"=> 1,
-                    ]
-                ]
-            ];
-
-            $response = $client->request('PATCH', $url, [
-                'headers' => [
-                    'Authorization' => "{$token}",
-                    'Content-Type'  => 'application/json',
-                ],
-                'json' => $body
-            ]);
-
-            $resp = response()->json([
-                'status'   => $response->getStatusCode(),
-                'response' => json_decode($response->getBody(), true),
-            ]);
-            
-            // dd($resp);
-
-        } catch (\Exception $e) {
-            $resp = response()->json([
-                'error'   => 'Error notificando oferta',
-                'message' => $e->getMessage(),
-            ], 500);
-        }
-
-        // dd($exportados);
-
-        return redirect()->route('productos.index')->with('status', 
-                'Producto(s) exportado(s) al Éxito.com satisfactoriamente | EAN '.$exportados);
-    }
-
 
     public function saveProductos( Request $request){
         $prod = $request->data;
@@ -763,7 +661,6 @@ class ProductoController extends Controller
         $token = $array['AuthenticationResult']['IdToken'];
 
         Session::put('token', $token);
-        // dd($token);
         return $token;        
     }
 
@@ -797,6 +694,156 @@ class ProductoController extends Controller
         // dd($data);
         // return $data;
 
+    }
+    
+    public function productStatus($id, $fileName ){
+        $client = new \GuzzleHttp\Client();
+
+        $exp = Session::get('productos_exp');
+        $fileNames = Session::get('fileNames');
+
+        $token = $this->tokenExito();
+        $culture = '?culture=es-CO';
+        $url = env('exito_base_uri').'/status/';
+        Session::put('url_status', $url);
+        
+        foreach ($exp as $value) {
+            $name = str_replace('"','', $fileName);
+
+            $response = $client->request('GET', $url, [
+                'headers' => [
+                    'Authorization' => $token,
+                    'Accept'        => 'application/json',
+                    'Content-Type'  => 'application/json',
+                ],
+                'query' => [
+                    'culture' => $culture,
+                ],
+                'json' => [
+                    'IdSeller' => 14632,
+                    'fileName' => json_encode($name),
+                    'ID'       => Session::get('idProd')
+                ],
+            ]);
+
+            $data = json_decode($response->getBody()->getContents(), true);
+
+            $status = $data['data']['status'];
+            if( $status === 1 ){
+                // return redirect()->route('status.productos');
+                $this->productStatus($id, $fileName);
+            }
+            else {
+                $this->productCheck($id);
+            }
+        }
+    }
+
+    public function productCheck( $id ){
+        // dd('ID => '.$id);
+        $client = new Client();
+
+        $region = env('exito_region');
+        $service = env('exito_service');
+        $accessKey = env('exito_key');
+        $secretKey = env('exito_secret');
+        $userPoolId = env('exito_userPoolId');
+        $authFlow = env('exito_AuthFlow');
+        $token = $this->tokenExito();
+        $auth = base64_encode(env('exito_username').':'.env('exito_password'));
+        $clientId = env('exito_clientId');
+        $ean = Session::get('ean');
+        $sku = Session::get('sku');
+        $fileName = str_replace('"','',Session::get('fileName'));
+
+        $producto = Producto::find($id);
+
+        $body = json_encode([
+            "IdSeller" => 14632,
+            "Ean"=> (string) $producto->codigo_barras,
+            "SellerSku"=> $producto->seller_sku,
+            "Response"=> "Aprobado",
+            "Comment"=> "",
+            "Reason"=> "",
+            "IsUpdating"=> true
+        ]);
+
+        $jwksUrl = "https://cognito-idp.$region.amazonaws.com/$userPoolId/.well-known/jwks.json";
+        $jwks = json_decode(file_get_contents($jwksUrl), true);
+
+        $decoded = \Firebase\JWT\JWT::decode($token, \Firebase\JWT\JWK::parseKeySet($jwks));
+
+        if ($decoded->aud !== $clientId) {
+            return response()->json(['error' => 'Token inválido (audiencia)'], 401);
+        }
+
+        $this->notifyOffer( $id );
+
+    }
+
+    public function notifyOffer( $id ){
+        $client = new Client();
+
+        $exportados = Session::get('exportados');
+        $region = env('exito_region');
+        $service = env('exito_service');
+        $accessKey = env('exito_key');
+        $secretKey = env('exito_secret');
+        $userPoolId = env('exito_userPoolId');
+        $authFlow = env('exito_AuthFlow');
+        $token = $this->tokenExito();
+        $auth = base64_encode(env('exito_username').':'.env('exito_password'));
+        $clientId = env('exito_clientId');
+        $ean = Session::get('ean');
+        $sku = Session::get('sku');
+        $fileName = str_replace('"','',Session::get('fileName'));
+        $culture = "?culture=es-CO";
+        $precio = str_replace(",","",Session::get('precio'));
+        $exp = Session::get('productos_exp');
+        $prods = [];
+
+        $url = "https://af2jnwlpmg.execute-api.us-east-1.amazonaws.com/OfferExternal-pdn{$culture}";
+
+        $producto = Producto::find($id);
+        array_push($prods, $producto->name);
+
+        $body = [
+            "IdSeller" => 14632,
+            "ListOffers"=> [
+                [
+                    "EAN" => (string) $producto->codigo_barras,
+                    "SellerSku"=> (string) $producto->seller_sku,
+                    "DiscountPrice"=> $producto->price,
+                    "AverageFreightCost"=> $producto->price,
+                    "Price"=> $producto->price,
+                    "PromiseDelivery"=> "1 a 10",
+                    "Warranty"=> 50,
+                    "IsFreeShipping"=> 0,
+                    "IsEnviosExito"=> 0,
+                    "IsFreightCalculator"=> 0,
+                    "IsLogisticsExito"=> 0,
+                    "IsUpdatedStock"=> 1,
+                    "Currency"=> "COP",
+                    "Periodicity"=> 1,
+                ]
+            ]
+        ];
+
+        return $response = $client->request('PATCH', $url, [
+            'headers' => [
+                'Authorization' => "{$token}",
+                'Content-Type'  => 'application/json',
+            ],
+            'json' => $body
+        ]);
+
+        // $resp = response()->json([
+        //     'status'   => $response->getStatusCode(),
+        //     'response' => json_decode($response->getBody(), true),
+        // ]);
+        
+
+        // return $resp;
     }
 
 }

@@ -1,21 +1,39 @@
 @extends('layouts.master')
+@section('icono', 'fa fa-cloud-download')
 @section('title', 'Importar Productos')
 
 @section('styles')
     <style>
-        .container { background: #fff; padding: 50px; height: 60vh; margin-left: 0 auto; margin-right: 0 auto; }
-        .title { color: #EB4D0F; font-weight: 100 !important; font-size: 1.5em }
-        .lead { font-weight: 100 !important; color: #999 }
-        .lead-subtitle { font-weight: 100 !important; color: #999; font-size: 1em; }
+        .title { color: #EB4D0F; font-weight: 100 !important; font-size: 2em }
+        .lead { font-weight: 100 !important; color: #999; font-size: 1.8em; }
+        .lead-subtitle { font-weight: 100 !important; color: #999; font-size: 1.4em; }
         .progress-bar { background-color: #EB4D0F; }
         .progress { border: 0.1em solid #ddd;  }
+        .icon { color: #EB4D0F; margin-bottom: 40px; margin-top: 50px;}
+        .import { height: 50vh;}
+        body { overflow: hidden; }
     </style>
 @endsection
 
 @section('content')
-    <div class='tabs-container '>
-        <div class="row g-4 mt-5 text-center container">
-            <div class="col-md-offset-3 col-md-6">
+    <div class="row wrapper border-bottom white-bg page-heading">
+        <div class="col-lg-10">
+            <h2>Importar Productos</h2>
+            <ol class="breadcrumb">
+                <li>
+                    <a href="{{$backUrl = url()->previous()}}" title="Regresar a Productos"><i class="fa fa-arrow-left animated infinite animated-bounce"></i> Productos</a>
+                </li>
+                <li class="active">
+                    <strong>Detalle</strong>
+                </li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="row mt-5 text-center white-bg import">
+        <i class="fa fa-cloud-download fa-5x animated bounce infinite icon"></i><br>
+        <div class='tabs-container '>
+            <div class="col-md-6 col-md-offset-3">
                 <div class="progress">
                     <div class="progress-bar progress-bar-striped active" role="progressbar" aria-valuenow="75" aria-valuemin="0" aria-valuemax="100" style="width: 75%">
                         <span class="sr-only">75% Complete</span>
@@ -65,8 +83,8 @@
       })
       .catch(err => { console.error(err); });
     });
-</script>
-<script> 
+ </script>
+ <script> 
     $(document).ready(function(){
         setInterval(consulta, 1000);
 
