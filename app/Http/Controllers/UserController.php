@@ -9,6 +9,7 @@ use App\Models\Bitacora;
 use Carbon\Carbon;
 use DataTables;
 use Session;
+use Hash;
 
 class UserController extends Controller
 {
@@ -18,8 +19,10 @@ class UserController extends Controller
      * @return \Illuminate\Http\Response
      */
     public function index( Request $request )
-    {
-        $users = User::all();
+    {   
+        $users = User::orderByDesc('id')->get();
+        $roles = Rol::all();
+        // dd($roles);
 
         if ($request->ajax()) {
             return DataTables::of($users)->addIndexColumn()
@@ -33,29 +36,29 @@ class UserController extends Controller
                     return Carbon::parse($row->created_at);
                 })
                 ->addColumn('rol', function($row){
-                    if($row->rol == 1){ return $rol = "<span class='text-info'><i class='fa fa-star'></i><i class='fa fa-star'></i><i class='fa fa-star'></i> Super Administrador</span>"; }
-                    if($row->rol == 2){ return $rol = "<span class='text-success'><i class='fa fa-star-half-o'></i><i class='fa fa-star-half-o'></i> Administrador</span>"; }
-                    if($row->rol == 3){ return $rol = "<span class='text-warning'><i class='fa fa-star-half'></i> Vendedor</span>"; }
-                    return $rol;
+                    if($row->rol == 1){ return "<span class='text-info'><i class='fa fa-star'></i><i class='fa fa-star'></i><i class='fa fa-star'></i> Super Administrador</span>"; }
+                    if($row->rol == 2){ return "<span class='text-success'><i class='fa fa-star-half-o'></i><i class='fa fa-star-half-o'></i> Administrador</span>"; }
+                    if($row->rol == 3){ return "<span class='text-warning'><i class='fa fa-star-half'></i> Vendedor</span>"; }
+                    // return $rol;
                 })
                 ->addColumn('status', function($row){
                     if($row->status == 1){
-                        $btn = "<a class='btn btn-danger btn-outline btn-xs' title='Descativar a ".$row->name."'><i class='fa fa-battery-quarter'></i> || Desactivar ".$row->name."</a>";
+                        $btn = "<button type='button' class='btn btn-info btn-xs user-1' value='".$row->id."' title='Descativar a ".$row->name."'><i class='fa fa-battery-three-quarters'></i> || Desactivar</button>";
                     }else {
-                        $btn = "<a class='btn btn-success btn-outline btn-xs' title='Activar a ".$row->name."'><i class='fa fa-battery-quarters'></i> || Activar ".$row->name."</a>";
+                        $btn = "<button type='button' class='btn btn-danger btn-xs user-0' value='".$row->id."' title='Activar a ".$row->name."'><i class='fa fa-battery-empty'></i> || Activar</button>";
                     }
                     return $btn;
                 })
                 ->addColumn('action', function($row){
                     $ruta = "/usuario-ver-".$row->id;
                     
-                    $btn = "<a href='".$ruta."' class='btn btn-info btn-outline btn-xs text-uppercase' title='Ver ".$row->name."'><i class='fa fa-eye'></i> Ver ".$row->name."</a>";
+                    $btn = "<a href='".$ruta."' class='btn btn-info btn-outline btn-xs text-uppercase' title='Ver ".$row->name."'><i class='fa fa-eye'></i> Visualizar </a>";
                     return $btn;
                 })
                 ->rawColumns(['usuario', 'email', 'fecha', 'rol', 'status','action'])
                 ->make(true);
         }
-        return view('usuarios.index');
+        return view('usuarios.index', compact('roles'));
 
     }
 
@@ -77,7 +80,15 @@ class UserController extends Controller
      */
     public function store(Request $request)
     {
-        //
+        User::Create([
+            'name' => $request->nombre,
+            'email' => $request->correo,
+            'password' => Hash::make('12345678'),
+            'status' => 0,
+            'rol' => $request->rol
+        ]);
+        
+        return redirect()->Route('usuarios.index')->with('status', 'Un nuevo usuario se ha creado en el sistema!');
     }
 
     /**
@@ -114,9 +125,15 @@ class UserController extends Controller
      * @param  int  $id
      * @return \Illuminate\Http\Response
      */
-    public function update(Request $request, $id)
+    public function update($status, $id){
+    }
+
+    public function status($status, $id)
     {
-        //
+        $user = User::find($id);
+        $user->status = $status;
+        $user->save();
+        return redirect()->to('usuarios');
     }
 
     /**
@@ -127,7 +144,6 @@ class UserController extends Controller
      */
     public function destroy($id)
     {
-        //
     }
 
 

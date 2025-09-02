@@ -52,6 +52,10 @@
                         <img src='{{ asset('img/icon2.png') }}' class='img-responsive img-rounded icon'>
                     </div>
                 </li>
+                {{-- Bitacora --}}
+                <li @if( Route::is('bitacoras.index') || Route::is('bitacoras.ver') ) class='active' @endif>
+                  <a href="{{ route('bitacoras.index') }}"><i class="fa fa-book fa-2x"></i> <span class="nav-label">Bitácoras</span></a>
+                </li>
                 <li @if( Route::is('configuracion.index') ) class='active' @endif>
                     <a href="{{ route('configuracion.index') }}"><i class="fa fa-cogs fa-2x"></i> <span class="nav-label">Configuración</span> </a>
                 </li>
@@ -76,10 +80,6 @@
                     <i class="fa fa-exclamation lbl-exito"></i> 
                     <span class="nav-label lbl-exito">Exito</span> 
                     <small @if($count_e > 0) class="txt-r label exito" @else class="txt-r label" @endif">{{ $count_e }}</small></a>
-                </li>
-                {{-- Bitacora --}}
-                <li @if( Route::is('bitacoras.index') || Route::is('bitacoras.ver') ) class='active' @endif>
-                  <a href="{{ route('bitacoras.index') }}"><i class="fa fa-book fa-2x"></i> <span class="nav-label">Bitácoras</span></a>
                 </li>
             </ul>
         </div>

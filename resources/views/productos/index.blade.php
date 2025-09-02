@@ -46,9 +46,6 @@
   
   <div class='tabs-container'>
     <div class="row g-4 mb-4">
-
-      
-
       <div class="tab-content">
         <ul class="nav nav-tabs">
           <li class="active">

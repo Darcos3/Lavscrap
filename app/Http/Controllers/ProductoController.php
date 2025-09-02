@@ -23,6 +23,10 @@ use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\HandlerStack;
 
 use Aws\CognitoIdentity\CognitoIdentityClient;
+use Firebase\JWT\BeforeValidException;
+use Firebase\JWT\JWT;
+use Firebase\JWT\JWK;
+use GuzzleHttp\Exception\InvalidArgumentException;
 
 use App\Models\Bitacora;
 
@@ -152,9 +156,11 @@ class ProductoController extends Controller
             $data = json_decode($response->getBody());
 
             array_push($items0, $data);
+            $stock = null;
 
             foreach ($data as $key => $da) {
-                $price = $da->price[0]->price;
+                $price = number_format($da->price[0]->price, 0, '', '');
+
                 if($da->customFields != null){
                     $codigoBarras = $da->customFields[0]->value;
                 }
@@ -162,8 +168,16 @@ class ProductoController extends Controller
                     $codigoBarras = $da->reference;
                 }
 
+                $stock = null;
                 if(isset($da->inventory->availableQuantity)){
-                    $stock = $da->inventory->availableQuantity;
+                    $inventario = $da->inventory->availableQuantity;
+                    $s = number_format($inventario, 0, '', '');
+                    if( $s < 0  ){
+                        $stock = 0;
+                    }
+                    else {
+                        $stock = $s;
+                    }
                 }
                 else {
                     $stock = 0;
@@ -197,11 +211,11 @@ class ProductoController extends Controller
     }
 
     public function obtenerItems( $da, $codigoBarras, $price, $stock, $images, $description, $status, $shipmentType ){
-        $falab = new Producto([
+        $prod = new Producto([
             'seller_sku' => $da->reference,
-            'name' => $da->name,
-            'category' => $da->category->name,
-            'description' => $description,
+            'name' => mb_strtolower($da->name, 'UTF-8'),
+            'category' => mb_strtolower($da->category->name, 'UTF-8'),
+            'description' => mb_strtolower($description, 'UTF-8'),
             'brand' => null,
             'product_id' => $da->id,
             'condition' => 'nuevo',
@@ -217,11 +231,11 @@ class ProductoController extends Controller
             'codigo_barras' => $codigoBarras,
             'statusF' => 0,
             'statusE' => 0,
-            'shipment_type' => $shipmentType
+            'shipment_type' => mb_strtolower($shipmentType, 'UTF-8')
         ]);
-        $falab->save();
+        $prod->save();
 
-        return json_encode($falab);
+        return json_encode($prod);
     }
 
     public function exportar(Request $request){
@@ -253,6 +267,9 @@ class ProductoController extends Controller
                     Session::put('sku', $_fa->seller_sku);
 
                     $url = $conf->base_url.'?'.$_sign;
+
+                    $precio = number_format($_fa->precio, 0, '', '');
+
                     $data_1 =  [ 
                         'Product' => [
                             'SellerSku' => $_fa->seller_sku,
@@ -292,7 +309,7 @@ class ProductoController extends Controller
                             'BusinessUnits' => [
                                 'BusinessUnit' => [
                                     'OperatorCode' => 'faco',
-                                    'Price' => number_format($_fa->price,2),
+                                    'Price' => $precio,
                                     'SpecialPrice' => '',
                                     'SpecialFromDate'=> '',
                                     'Stock' => intval($_fa->stock),
@@ -373,7 +390,7 @@ class ProductoController extends Controller
             // == Inyeccion en bitacora
             Bitacora::Create([
                 'elemento' => 'Exportacion',
-                'descripcion' => 'El usuario '.Auth::user()->name . " ha exportado ".count($productos)." productos a Falabella",
+                'descripcion' => 'El usuario '.Auth::user()->name . " ha exportado ".count($productos)." productos a Falabella. Los elementos son: ".json_encode($exportados),
                 'accion' => 'Exportación de productos',
             ]);
             // == / Fin  de Inyeccion en bitacora
@@ -394,13 +411,13 @@ class ProductoController extends Controller
 
             foreach ($productos as $key => $ref) {
                 $prod = Producto::find($ref);
-                
-                $precio = (string) number_format($prod->price,2);
                 $sku = Session::get('sku');
                 array_push($exportados, $prod);
                 
                 Session::put('sku', $prod->seller_sku);
                 Session::put('idProd', $prod->id);
+            
+                $precio = number_format($prod->price, 0, '', '');
                 Session::put('precio', $precio);
 
                 $body = [
@@ -465,6 +482,7 @@ class ProductoController extends Controller
                     $data = json_decode($response, true);
                     if (isset($data['data']['fileName'])) {
                         $fileName = $data['data']['fileName'];
+
                     } else {
                         $fileName = null;
                     };
@@ -475,7 +493,7 @@ class ProductoController extends Controller
             // == Inyeccion en bitacora
             Bitacora::Create([
                 'elemento' => 'Exportacion',
-                'descripcion' => 'El usuario '.Auth::user()->name . " ha exportado ".count($exportados)." productos al Exito.com",
+                'descripcion' => 'El usuario '.Auth::user()->name . " ha exportado ".count($exportados)." productos al Exito.com. Los elementos son: ".json_encode($exportados),
                 'accion' => 'Exportación de productos',
             ]);
             // == / Fin  de Inyeccion en bitacora
@@ -491,8 +509,9 @@ class ProductoController extends Controller
 
                 array_push($exps, $prod->codigo_barras);
                 array_push($ids, $id);
-                $this->productStatus($id, $fileName);
-            }
+
+                $this->productStatus($id, $fileName, $precio);
+            }       
 
             Session::put('fileNames', $fileNames);
 
@@ -663,40 +682,8 @@ class ProductoController extends Controller
         Session::put('token', $token);
         return $token;        
     }
-
-    public function hashSHA($url, $body){
-        $accessKey = env('exito_key');
-        $secretKey = env('exito_secret');
-        $region = 'us-east-1'; // tu región
-        $service = 'execute-api'; // porque es API Gateway
-        $token = $this->tokenExito();
-
-        $client = new Client();
-        $request = $client->request('PATCH', $url, [
-            [
-                'Authorization' => $token
-            ],    
-            $body
-        ]);
-
-        return $request;
-
-        // Firmar request con AWS Signature V4
-        // $credentials = new Credentials($accessKey, $secretKey);
-        // $signer = new SignatureV4($service, $region);
-        // $signedRequest = $signer->signRequest($request, $credentials);
-
-        // // Ejecutar request con Guzzle
-        // $client = new Client();
-        // $response = $client->send($signedRequest, ['timeout' => 10]);
-
-        // $data = json_decode($response->getBody(), true);
-        // dd($data);
-        // return $data;
-
-    }
     
-    public function productStatus($id, $fileName ){
+    public function productStatus($id, $fileName, $precio ){
         $client = new \GuzzleHttp\Client();
 
         $exp = Session::get('productos_exp');
@@ -721,8 +708,8 @@ class ProductoController extends Controller
                 ],
                 'json' => [
                     'IdSeller' => 14632,
-                    'fileName' => json_encode($name),
-                    'ID'       => Session::get('idProd')
+                    'FileName' => json_encode($name),
+                    'Price'       => json_encode($precio)
                 ],
             ]);
 
@@ -731,16 +718,16 @@ class ProductoController extends Controller
             $status = $data['data']['status'];
             if( $status === 1 ){
                 // return redirect()->route('status.productos');
-                $this->productStatus($id, $fileName);
+                $this->productStatus($id, $fileName, $precio);
             }
             else {
+                // dd($data);
                 $this->productCheck($id);
             }
         }
     }
 
     public function productCheck( $id ){
-        // dd('ID => '.$id);
         $client = new Client();
 
         $region = env('exito_region');
@@ -755,8 +742,8 @@ class ProductoController extends Controller
         $ean = Session::get('ean');
         $sku = Session::get('sku');
         $fileName = str_replace('"','',Session::get('fileName'));
-
-        $producto = Producto::find($id);
+        $token      = $this->tokenExito(); 
+        $producto   = Producto::find($id);
 
         $body = json_encode([
             "IdSeller" => 14632,
@@ -768,24 +755,35 @@ class ProductoController extends Controller
             "IsUpdating"=> true
         ]);
 
+        //  JWKS
         $jwksUrl = "https://cognito-idp.$region.amazonaws.com/$userPoolId/.well-known/jwks.json";
         $jwks = json_decode(file_get_contents($jwksUrl), true);
 
-        $decoded = \Firebase\JWT\JWT::decode($token, \Firebase\JWT\JWK::parseKeySet($jwks));
+        // 2. Convertir a llaves
+        $keys = JWK::parseKeySet($jwks);
 
-        if ($decoded->aud !== $clientId) {
-            return response()->json(['error' => 'Token inválido (audiencia)'], 401);
+        try {
+            // 3. Decodificar JWT con las llaves públicas
+            $decoded = JWT::decode($token, $keys);
+
+            // 4. Validar audiencia
+            if ($decoded->aud !== $clientId) {
+                return response()->json(['error' => 'Token inválido (audiencia)'], 401);
+            }
+
+            // dd($decoded);
+            $this->notifyOffer($id);
+        } catch (\Exception $e) {
+            $this->notifyOffer($id);
+            return response()->json(['error' => 'Token inválido', 'message' => $e->getMessage()], 401);
         }
-
-        $this->notifyOffer( $id );
-
     }
 
     public function notifyOffer( $id ){
         $client = new Client();
 
         $exportados = Session::get('exportados');
-        $region = env('exito_region');
+        $region =    env('exito_region');
         $service = env('exito_service');
         $accessKey = env('exito_key');
         $secretKey = env('exito_secret');
@@ -798,7 +796,6 @@ class ProductoController extends Controller
         $sku = Session::get('sku');
         $fileName = str_replace('"','',Session::get('fileName'));
         $culture = "?culture=es-CO";
-        $precio = str_replace(",","",Session::get('precio'));
         $exp = Session::get('productos_exp');
         $prods = [];
 
@@ -807,15 +804,18 @@ class ProductoController extends Controller
         $producto = Producto::find($id);
         array_push($prods, $producto->name);
 
+        $precio = number_format($producto->price, 0, '', '');
+        // dd($precio);
+
         $body = [
             "IdSeller" => 14632,
             "ListOffers"=> [
                 [
                     "EAN" => (string) $producto->codigo_barras,
                     "SellerSku"=> (string) $producto->seller_sku,
-                    "DiscountPrice"=> $producto->price,
-                    "AverageFreightCost"=> $producto->price,
-                    "Price"=> $producto->price,
+                    "DiscountPrice"=> $precio,
+                    "AverageFreightCost"=> $precio,
+                    "Price"=> $precio,
                     "PromiseDelivery"=> "1 a 10",
                     "Warranty"=> 50,
                     "IsFreeShipping"=> 0,
@@ -829,7 +829,7 @@ class ProductoController extends Controller
             ]
         ];
 
-        return $response = $client->request('PATCH', $url, [
+        $response = $client->request('PATCH', $url, [
             'headers' => [
                 'Authorization' => "{$token}",
                 'Content-Type'  => 'application/json',
@@ -843,7 +843,8 @@ class ProductoController extends Controller
         // ]);
         
 
-        // return $resp;
+        return $response;
+        // dd(response()->json($response)->getBody()->getContent());
     }
 
 }

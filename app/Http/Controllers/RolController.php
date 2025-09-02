@@ -9,6 +9,7 @@ use App\Models\Producto;
 use App\Http\Controllers\BitacoraController;
 
 use Session;
+use DataTables;
 
 class RolController extends Controller
 {
@@ -19,15 +20,23 @@ class RolController extends Controller
      */
     public function index( Request $request )
     { 
-        Session::put('roles', null);
-
-        $data = Rol::all();
-        $roles = [];
+        $roles = Rol::all();
 
         if ($request->ajax()) {
-            return DataTables::of($data)->addIndexColumn()
+            return DataTables::of($roles)->addIndexColumn()
+                ->addColumn('id', function($row){
+                    return $row->id;
+                })->addColumn('descripcion', function($row){
+                    return $row->descripcion;
+                })
+                ->addColumn('status', function($row){
+                    return $row->status;
+                })
+                ->rawColumns(['id','descripcion', 'status'])
                 ->make(true);
         }
+        return view('roles.index');
+
 
         // return view('usuarios.index');
     }
@@ -88,11 +97,11 @@ class RolController extends Controller
         // == Inyeccion en bitacora
         $bitacora = new BitacoraController();
         if($request->status == 1){
-            $descripcion = 'El usuario '. Auth::user()->id." | ".Auth::user()->name . " ha activado el rol ".$role->rol;
+            $descripcion = 'El usuario '.Auth::user()->name . " ha activado el rol ".$role->rol;
             $accion = 'Activación';
         }
         else {
-            $descripcion = 'El usuario '. Auth::user()->id." | ".Auth::user()->name . " ha desactivado el rol ".$role->rol;
+            $descripcion = 'El usuario '. Auth::user()->name . " ha desactivado el rol ".$role->rol;
             $accion = 'Desactivación';
         }
         $bitacora->store('roles', $descripcion, $accion);

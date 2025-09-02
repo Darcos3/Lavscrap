@@ -71,6 +71,7 @@ Route::middleware('auth')->group(function () {
     * ROLES
     ====================================================================================================== */
     Route::get('rol-ver-{id}', [RolController::class, 'show'])->name('roles.ver');
+    Route::get('roles', [RolController::class, 'index'])->name('roles.index');
 
     /* ====================================================================================================
     * USUARIOS
@@ -78,7 +79,8 @@ Route::middleware('auth')->group(function () {
     Route::get('usuarios', [UserController::class, 'index'])->name('usuarios.index');
     Route::get('usuario-ver-{id}', [UserController::class, 'show'])->name('usuario.ver');
     Route::get('usuario-bitacora-{id}', [UserController::class, 'bitacoraUsuario'])->name('usuario.bitacora');
-    Route::get('roles', [UserController::class, 'rolesIndex'])->name('roles.index');
+    Route::post('usuarios-crear', [UserController::class, 'store'])->name('usuarios.crear');
+    Route::get('usuarios-status-{status}-{id}', [UserController::class, 'status'])->name('usuarios.status');
 
 
 });

@@ -13,6 +13,7 @@ class VerifyCsrfToken extends Middleware
      */
     protected $except = [
         'get-alegra',
+        'usuarios-status'
         // 'falabella.importar'
     ];
 }

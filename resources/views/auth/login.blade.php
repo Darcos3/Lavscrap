@@ -10,15 +10,14 @@
                     <ul class="nav nav-left">
                         <li>- Exito</li>
                         <li>- Falabella</li>
-                        <li>- Mercado Libre | <em class="label label-danger">Próximamente</em></li>
-                        <li>- Rappi | <em class="label label-danger">Próximamente</em></li>
+                        {{-- <li>- Mercado Libre | <em class="label label-danger">Próximamente</em></li>
+                        <li>- Rappi | <em class="label label-danger">Próximamente</em></li> --}}
                     </ul>
                 </p>
                 
             </div>
 
             <div class="col-md-6 right">
-                {{-- <img src="{{ asset('img/icon.png') }}" class="img img-fluid icon2"><br> --}}
                 <i class="fa fa-sign-in fa-5x text-warning icon2"></i><br>
                 <p class="text-uppercase txt">inicio de sesion</p>
                 <p>Completa los datos de acceso</p>
