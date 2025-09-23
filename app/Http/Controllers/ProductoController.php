@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Producto;
-use App\Models\Configuracion;
 use Spatie\ArrayToXml\ArrayToXml;
+
+use App\Models\Configuracion;
+use App\Models\Bitacora;
+
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -27,14 +30,18 @@ use Firebase\JWT\BeforeValidException;
 use Firebase\JWT\JWT;
 use Firebase\JWT\JWK;
 use GuzzleHttp\Exception\InvalidArgumentException;
+use Intervention\Image\Encoders\PngEncoder;
 
-use App\Models\Bitacora;
+use Intervention\Image\ImageManager;
+use Intervention\Image\Drivers\Gd\Driver;
 
+use Image;
 use Auth;
 use DataTables;
 use DateTime;
 use Session;
 use DateTimeZone;
+use Storage;
 
 class ProductoController extends Controller
 {
@@ -48,13 +55,12 @@ class ProductoController extends Controller
         $e = Session::put('count_e', count(Producto::where('statusE', '1')->get()));
 
         $data = Producto::where('price', '>', 0)
-            ->where('stock', '>=', 1)
+            // ->where('stock', '>=', 1)
             ->whereRaw('CHAR_LENGTH(codigo_barras) > 5')
             ->orderBy('price')
             ->get();
 
         $data = $data->groupBy('seller_sku');
-
         $prods = [];
 
         foreach ($data as $key => $d) {
@@ -71,12 +77,12 @@ class ProductoController extends Controller
                     if($image == null){
                         $imagen = $notImage;
                     }
-                    else {
-                        $imagen = $image;
+                    else { 
+                        $imagen = public_path('storage/uploads/productos/'.$row->id.'.png');
                     }
                     return $imagen;
                 })
-                ->addColumn('action', function($row){
+                ->addColumn('action', function($row){   
                     $ruta = "/ver-productos-".$row->id;
                     $name = $row->name;
 
@@ -102,14 +108,14 @@ class ProductoController extends Controller
                     'action'])
                 ->make(true);
         }
-        // dd(count($data));
-
+        
         if(count($data) > 0){
             return view('productos.index');
         }
         else {
             return redirect()->to('/importar');
         }
+
     }
 
     public function view( $id ){
@@ -124,7 +130,6 @@ class ProductoController extends Controller
 
     public function countProductos(Request $request ){
         $p = Producto::all();
-
         // == Inyeccion en bitacora
         Bitacora::Create([
             'elemento' => 'Productos',
@@ -137,27 +142,30 @@ class ProductoController extends Controller
     }
 
     public function postItems(Request $request){
+        $client = new \GuzzleHttp\Client();
         $total = $request->data;
+
         //OBTENER TODOS LOS DATOS
         $items0 = [];
         $items1 = [];
         $items2 = [];
-        $client = new \GuzzleHttp\Client();
         $n_items = 0;
         $pages = intval(round($total/30) - 1);
         $it = 0;
-        for ($i=1; $i <= $total; $i+= 30) { 
+
+        for ( $i=1; $i <= $total; $i += 30 ) { 
+            
             $response = $client->request('GET', 'https://api.alegra.com/api/v1/items/?start='.$i, [
                 'headers' => [
                     'accept' => 'application/json',
                     'authorization' => 'Basic RmFjdHVyYWNpb25mZWxlY3Ryb3ZlbnRhc0BnbWFpbC5jb206MWNmYzNkYzdiY2FmM2M0NjYxMmQ=',
                 ],
-            ]);
+            ]); 
             $data = json_decode($response->getBody());
-
+ 
             array_push($items0, $data);
+            
             $stock = null;
-
             foreach ($data as $key => $da) {
                 $price = number_format($da->price[0]->price, 0, '', '');
 
@@ -168,7 +176,6 @@ class ProductoController extends Controller
                     $codigoBarras = $da->reference;
                 }
 
-                $stock = null;
                 if(isset($da->inventory->availableQuantity)){
                     $inventario = $da->inventory->availableQuantity;
                     $s = number_format($inventario, 0, '', '');
@@ -185,8 +192,11 @@ class ProductoController extends Controller
 
                 if(isset( $da->images )){
                     $images = $da->images[0]->url;
+                    // $this->makeImage( $images, $da->id );
+
                 } else {
-                    $images = null;
+                    $images = "img/void.png";
+                    // $this->makeImage( $images, $da->id );
                 }
 
                 if( $da->description != null ){
@@ -203,14 +213,17 @@ class ProductoController extends Controller
                 }
 
                 $shipmentType = 'dropshipping';
-
-                $this->obtenerItems($da, $codigoBarras, $price, $stock, $images, $description, $status, $shipmentType);
+                $this->obtenerItems($da, $codigoBarras, $price, $stock, $description, $status, $shipmentType, $images);
+                // $this->makeImage( $images, $da->id );
+            
             }
 
         }
     }
 
-    public function obtenerItems( $da, $codigoBarras, $price, $stock, $images, $description, $status, $shipmentType ){
+    public function obtenerItems( $da, $codigoBarras, $price, $stock, $description, $status, $shipmentType, $images ){
+        $ref = $da->reference;
+
         $prod = new Producto([
             'seller_sku' => $da->reference,
             'name' => mb_strtolower($da->name, 'UTF-8'),
@@ -248,17 +261,17 @@ class ProductoController extends Controller
         }
 
         if( $request->falabella == 'falabella' ){
+            $tipo_exportacion = $request->tipo;
             array_push($productos, $request->producto);
             $conf = Configuracion::where('tipo', 'falabella')->first();
             $_sign = $this->_accessExportFalabella($conf->user, $conf->api_key);
             $tienda = 'FE';
-
-            // dd(Producto::where('id'));
             $exportados = [];
 
             foreach ($productos as $key => $ref) {
                 if( $ref != null ){
-                    
+
+                    $data_1 = null;
                     $_fa = Producto::find($ref);
                     $_fa->statusF = 1;
                     $_fa->save();
@@ -268,7 +281,9 @@ class ProductoController extends Controller
 
                     $url = $conf->base_url.'?'.$_sign;
 
-                    $precio = number_format($_fa->precio, 0, '', '');
+                    $precio = intval(number_format($_fa->price, 0, '', ''));
+                    if( $_fa->stock == 0 ){ $stock = 1; } else { $stock = $_fa->stock; }
+                    $estadoProducto = $this->_getProductsFalabella($conf->user, $conf->api_key, $tipo_exportacion, $ref);
 
                     $data_1 =  [ 
                         'Product' => [
@@ -276,32 +291,20 @@ class ProductoController extends Controller
                             'ParentSku' => '',
                             'Name' => $_fa->name,
                             'PrimaryCategory' => 100,
-                            // 'Categories' => '2518,2519',
                             'Description' => $_fa->description,
                             'Brand' => 'GENERICO',
                             'ProductId' => $_fa->id,
                             'Condition' => 'new',
                             'ShipmentType' => 'dropshipping',
                             'ProductData' => [
-                                // 'Megapixels' => 0,
-                                // 'OpticalZoom' => 0,
-                                // 'SystemMemory' => 0,
-                                // 'NumberCpus' => 0,
-                                // 'Network' => 'This is network',
                                 'TaxPercentage' => 19,
                                 'PackageWeight' => 2,
                                 'PackageWidth' => 2,
                                 'PackageLength' => 2,
                                 'PackageHeight' => 3,
-                                // 'Genero' => 'Hombre',
-                                // 'DisciplinaZapatillas' => 5046,
                                 'ConditionType' => 'Nuevo',
                                 'CapacidadDeCarga' => 1
-                                // 'Tipo' => 'ferreteria',
-                                // 'MaterialDelForro' => 'industrial',
-                                // 'MaterialDeLaSuela' => 'industrial',
                             ],
-                            // 'DisciplinaZapatillas' => 'Nuevo',
                             'Talla' => '1 US',
                             'Variation' => 222,
                             'Color' => 'Plata',
@@ -312,12 +315,34 @@ class ProductoController extends Controller
                                     'Price' => $precio,
                                     'SpecialPrice' => '',
                                     'SpecialFromDate'=> '',
-                                    'Stock' => intval($_fa->stock),
+                                    'Stock' => intval($stock),
                                     'Status' => 'active'
                                 ]
                             ],
                         ]
                     ];
+
+                    if( $estadoProducto['estado'] === 'OK' ) {
+                        if( $request->tipo == 1){ // Precio
+                            $data_1['Product']['BusinessUnits']['BusinessUnit']['Price'] = $estadoProducto['precio'];
+                            $data_1['Product']['BusinessUnits']['BusinessUnit']['Stock'] = intval($_fa->stock);
+                        }
+
+                        else if( $request->tipo == 2 ){ // Stock
+                            $data_1['Product']['BusinessUnits']['BusinessUnit']['Price'] = $_fa->price;
+                            $data_1['Product']['BusinessUnits']['BusinessUnit']['Stock'] = intval($estadoProducto['stock']);
+                        }
+
+                        else if( $request->tipo == 3 ){ // Producto solamente
+                            $data_1['Product']['BusinessUnits']['BusinessUnit']['Price'] = $precio;
+                            $data_1['Product']['BusinessUnits']['BusinessUnit']['Stock'] = intval($stock);
+                        }
+                    }
+                    else {
+                        $data_1['Product']['BusinessUnits']['BusinessUnit']['Price'] = $precio;
+                        $data_1['Product']['BusinessUnits']['BusinessUnit']['Stock'] = intval($stock);
+                    }
+
                     $body = ArrayToXml::convert($data_1, 'Request');
                     $agent = $conf->user.'/PHP/8.1/SC4B220/'.$tienda;
 
@@ -330,7 +355,6 @@ class ProductoController extends Controller
                                 'User-Agent' => $agent,
                             ],
                             'body' => $body
-                            // 'debug' => fopen(storage_path('logs/guzzle-debug.log'), 'a')
                         ]);
 
                         $getBody = json_decode($response->getBody());
@@ -348,35 +372,48 @@ class ProductoController extends Controller
                                     'accept' => 'application/json',
                                 ],
                             ]);
-
-                            // return json_decode($response2->getBody());
                         }
-                        $sign_img = $this->_accessImportFalabellaImage($conf->user, $conf->api_key);
-                        $url_img = $conf->base_url.'?'.$sign_img;
 
-                        if( $_fa->image != null ){
-                            $data_2 = [ 
+                        $sign_img = $this->_accessImportFalabellaImage($conf->user, $conf->api_key);
+                        $url_img = $conf->base_url.'/?'.$sign_img;
+
+                        $data_2 = [
+                            "ProductImage" => [
                                 'SellerSku' => $_fa->seller_sku,
                                 'Images' => [
                                     'Image' => $_fa->image
                                 ]
-                            ];
-            
-                            $body_2 = ArrayToXml::convert($data_2, 'ProductImage');
-                            $response_i = $client->post($url_img, [
-                                'headers' => [
-                                    'Authorization' => 'Bearer ' . $conf->password,
-                                    'Content-Type'  => 'text/xml',
-                                    'Accept'        => 'text/xml',
-                                    'User-Agent' => $agent,
-                                ],
-                                'body' => $body_2
-                                // 'debug' => fopen(storage_path('logs/guzzle-debug.log'), 'a')
-                            ]);
-                            // return $response_i->getBody();
-                        }
-            
+                            ]
+                        ]; 
                         
+                        $body_2 = ArrayToXml::convert($data_2, 'Request');
+                        $response_i = $client->post($url_img, [
+                            'headers' => [
+                                'Authorization' => 'Bearer ' . $conf->password,
+                                'Content-Type'  => 'text/xml',
+                                'Accept'        => 'text/xml',
+                                'User-Agent' => $agent,
+                            ],
+                            'body' => $body_2
+                        ]);
+
+                        if( $response_i ){
+                            Session::put('exportados', json_encode($exportados));
+
+                            // == Inyeccion en bitacora
+                            Bitacora::Create([
+                                'elemento' => 'Exportacion',
+                                'descripcion' => 'El usuario '.Auth::user()->name . " ha exportado "
+                                    .count($productos)." productos a Falabella. Los elementos son: "
+                                    .json_encode($exportados),
+                                'accion' => 'Exportación de productos',
+                            ]);
+                            // == / Fin  de Inyeccion en bitacora
+
+                            return redirect()->route('productos.index')
+                                    ->with('status', 'Producto exportado a Falabella satisfactoriamente | Seller Sku '.json_encode($exportados));
+                        }
+
 
                     } catch (\GuzzleHttp\Exception\RequestException $e) {
                         echo $e->getMessage();
@@ -384,20 +421,6 @@ class ProductoController extends Controller
                     }
                 }
             }
-
-            Session::put('exportados', json_encode($exportados));
-
-            // == Inyeccion en bitacora
-            Bitacora::Create([
-                'elemento' => 'Exportacion',
-                'descripcion' => 'El usuario '.Auth::user()->name . " ha exportado ".count($productos)." productos a Falabella. Los elementos son: ".json_encode($exportados),
-                'accion' => 'Exportación de productos',
-            ]);
-            // == / Fin  de Inyeccion en bitacora
-
-
-            return redirect()->route('productos.index')->with('status', 
-            'Producto exportado a Falabella satisfactoriamente | Seller Sku '.json_encode($exportados));
         }
 
         else if($request->exito == 'exito') {
@@ -441,8 +464,8 @@ class ProductoController extends Controller
                         "ProductType"=> 'Technology',
                         "IdSeller" => 14632,
                         // "IdSeller" => "14345",
-                        "ImageUrl1"=> 'https://www.citypng.com/public/uploads/preview/google-high-resolution-flat-logo-701751694791459t6wvlq2hos.png',
-                        "ImageUrl2"=> 'https://www.citypng.com/public/uploads/preview/google-high-resolution-flat-logo-701751694791459t6wvlq2hos.png',
+                        "ImageUrl1"=> $prod->image[0],
+                        "ImageUrl2"=> null,
                         "ImageUrl3"=> null,
                         "ImageUrl4"=> null,
                         "ImageUrl5"=> null,
@@ -493,7 +516,8 @@ class ProductoController extends Controller
             // == Inyeccion en bitacora
             Bitacora::Create([
                 'elemento' => 'Exportacion',
-                'descripcion' => 'El usuario '.Auth::user()->name . " ha exportado ".count($exportados)." productos al Exito.com. Los elementos son: ".json_encode($exportados),
+                'descripcion' => 'El usuario '.Auth::user()->name . " ha exportado "
+                .count($exportados)." productos al Exito.com. Los elementos son: ".json_encode($exportados),
                 'accion' => 'Exportación de productos',
             ]);
             // == / Fin  de Inyeccion en bitacora
@@ -542,6 +566,8 @@ class ProductoController extends Controller
     public function getProductosSession( Request $request ){
         return collect(Session::get('productos'));
     }
+
+
 
     /*********************************************
      * 
@@ -617,7 +643,6 @@ class ProductoController extends Controller
             'Action' => 'FeedStatus',
             'Format' => 'JSON',
             'Timestamp' => $time->format(DateTime::ISO8601),
-            // 'Timestamp' => '2025-14-08T23:56:04',
             'UserID' =>  $user,
             'Version'   => '1.0'
         );
@@ -633,8 +658,72 @@ class ProductoController extends Controller
         
         $params['Signature'] = $signature;
         $query =  http_build_query($params);
-        // dd($query);
         return $query;
+    }
+
+    public function _getProductsFalabella($user, $apiKey, $tipo, $idProd){
+        date_default_timezone_set('UTC');
+        $time = new DateTime();
+        $client = new \GuzzleHttp\Client();
+        $tipo = $tipo;
+        $prod = Producto::find($idProd);
+        $seller_sku = intval($prod->seller_sku);
+        
+        $params = array(
+            'Action' => 'GetProducts',
+            'Format' => 'JSON',
+            'Timestamp' => $time->format(DateTime::ISO8601),
+            'UserID' =>  $user,
+            'Version'   => '1.0',
+        );
+
+        ksort($params);
+
+        $encoded = array();
+        foreach ($params as $name => $value) {
+            $encoded[] = rawurlencode($name) . '=' . rawurlencode($value);
+        }
+
+        $concatenated = implode('&', $encoded);
+        $signature = rawurlencode(hash_hmac('sha256', $concatenated, $apiKey, false));
+        
+        $params['Signature'] = $signature;
+        $query =  http_build_query($params);
+
+        // 
+
+        // Obtener productos
+        $productos = $client->request('GET', 'https://sellercenter-api.falabella.com/?'.$query, [
+            'headers' => [
+                'accept' => 'application/json',
+            ],
+        ]);
+
+        $data = json_decode($productos->getBody());
+        $productos = $data->SuccessResponse->Body->Products->Product;
+        $estado = [];
+
+        foreach ( $productos as $key => $value ) {
+            $sellerSkuFal = intval($value->SellerSku);
+            if( intval($seller_sku) == intval($sellerSkuFal) ){
+
+                $estado = [
+                    'estado' => 'OK',
+                    'price' => $value->BusinessUnits->BusinessUnit->Price,
+                    'stock' => $value->BusinessUnits->BusinessUnit->Stock
+                ];
+            }
+            else {
+                $estado = [
+                    'estado' => Null,
+                    'price' => Null,
+                    'stock' => Null
+                ];
+            }
+        }
+
+        // Retornar productos
+        return $estado;
     }
 
     /************************************************
@@ -717,7 +806,6 @@ class ProductoController extends Controller
 
             $status = $data['data']['status'];
             if( $status === 1 ){
-                // return redirect()->route('status.productos');
                 $this->productStatus($id, $fileName, $precio);
             }
             else {
@@ -845,6 +933,27 @@ class ProductoController extends Controller
 
         return $response;
         // dd(response()->json($response)->getBody()->getContent());
+    }
+
+    public function makeImage( $image, $id ){
+        $client = new \GuzzleHttp\Client();
+        $ruta = 'uploads/productos/'.$id.'.png';
+
+        if( $image == 'img/void.png' ){
+            return $image;
+        }
+        else {
+            $response = Http::get($image);
+            $img = $response->body();
+            $__img = Image::read($img)
+            ->resize(1000, 1000)
+            ->toPng();
+            
+            //Enviar imagen
+            Storage::disk('public')->put($ruta, $__img);
+
+            return $ruta;
+        }
     }
 
 }

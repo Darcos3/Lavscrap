@@ -13,6 +13,7 @@
  #dt-search-0 { border-radius: 8px !important; border: 1px solid #999; }
  .alert-success { color: #3c763d; background-color: #dff0d8; border-color: #d6e9c6; margin-top: 90px; margin-left: 30px; margin-right: 30px; }
  .instrucciones { margin-left: 30px; margin-right: 30px; margin-top: 0px; margin-bottom: 0px !important }
+ .col-md-12 { margin-bottom: 10px; }
 </style>
 @endsection
 
@@ -120,8 +121,28 @@
           <form method='post' action='{{ route("exportar") }}'>
             @csrf
             <input type='hidden' name='productos' id='productos'>
-            <button class="btn btn-success btn-sm mr-5 falabella" id="falabella" type='submit' name='falabella' value='falabella'>Falabella</button>
-            <button class="btn btn-warning btn-sm ml-2 exito" id="extio" type='submit' name='exito' value='exito'>Exito</button>
+            <div class="row mb-5">
+              <div class="col-md-12">
+                <select name="tipo" id="tipo" class="form-control">
+                  <option value="">Seleccione un tipo de exportación</option>
+                  <option value="1">Precios</option>
+                  <option value="2">Stock</option>
+                  <option value="3">Solo crear producto</option>
+                </select>
+              </div>
+            </div>
+            <div class="row mb-5">
+              <div class="col-md-12">
+                <div class="row">
+                  <div class="col-md-6">
+                    <button class="btn btn-success btn-sm btn-block mr-5 falabella" id="falabella" type='submit' name='falabella' value='falabella'>Falabella</button>
+                  </div>
+                  <div class="col-md-6">
+                    <button class="btn btn-warning btn-sm btn-block ml-2 exito" id="extio" type='submit' name='exito' value='exito'>Exito</button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </form>
         </div>
       </div>
@@ -199,7 +220,6 @@
               }
            }
          },
-
           {data: 'action', name: 'action', orderable: false, searchable: false},
         ]
       })

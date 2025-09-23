@@ -48,6 +48,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/check-productos', [ProductoController::class, 'productCheck'])->name('check.productos');
     Route::get('/notyofer-productos', [ProductoController::class, 'notifyOffer'])->name('notyofer.productos');
     Route::get('/ver-productos-{id}', [ProductoController::class, 'view'])->name('ver.productos');
+    Route::get('/crear-imagen-producto', [ProductoController::class, 'crearImage'])->name('crear.imagen.producto');
+    Route::get('/img-producto-{id}', function() {
+        return storage_path('storage/uploads/productos/'.id.'.png');
+    });
+
     
     /* ====================================================================================================
     * EXPORTACIONES

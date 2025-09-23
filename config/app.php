@@ -182,6 +182,7 @@ return [
         Illuminate\Validation\ValidationServiceProvider::class,
         Illuminate\View\ViewServiceProvider::class,
 
+
         
         /*
         * Package Service Providers...
@@ -200,6 +201,7 @@ return [
         Yajra\DataTables\DataTablesServiceProvider::class,
 
         BlackBits\LaravelCognitoAuth\CognitoAuthServiceProvider::class,
+
     ],
 
     /*

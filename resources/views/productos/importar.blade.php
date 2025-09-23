@@ -10,7 +10,7 @@
         .progress-bar { background-color: #EB4D0F; }
         .progress { border: 0.1em solid #ddd;  }
         .icon { color: #EB4D0F; margin-bottom: 40px; margin-top: 50px;}
-        .import { height: 50vh;}
+        .import { height: 70vh;}
         body { overflow: hidden; }
     </style>
 @endsection
@@ -50,42 +50,40 @@
     </div>
 
 @endsection
+
 @section('scripts')
-<script>
-    $(document).ready(function() {
-      let a = 1;
-      let total = 0;
-      let datos0 = [];
+    <script>
+        $(document).ready(function() {
+            let a = 1;
+            let total = 0;
+            let datos0 = [];
 
-      const options = {
-        method: 'GET',
-        headers: {
-          accept: 'application/json',
-          authorization: 'Basic ZmFjdHVyYWNpb25mZWxlY3Ryb3ZlbnRhc0BnbWFpbC5jb206MWNmYzNkYzdiY2FmM2M0NjYxMmQ='
-        }
-      };
+            const options = {
+                method: 'GET',
+                headers: {
+                    accept: 'application/json',
+                    authorization: 'Basic ZmFjdHVyYWNpb25mZWxlY3Ryb3ZlbnRhc0BnbWFpbC5jb206MWNmYzNkYzdiY2FmM2M0NjYxMmQ='
+                }
+            };
 
-      fetch('https://api.alegra.com/api/v1/items/?metadata=true', options)
-      .then(res => {
-        let rep = res.json();
-        rep.then( tot => {
-          total = tot.metadata.total;
-          let pages = Math.round((total/30)-1);
-          $.ajax({
-            type: "get",
-            url: "/get-alegra/?data="+total,
-            dataType: "json",
-            success: function (response) {
-              console.log(response)
-            }
-          });
+            fetch('https://api.alegra.com/api/v1/items/?metadata=true', options)
+            .then(res => {
+                let rep = res.json();
+                rep.then( tot => {
+                total = tot.metadata.total;
+                let pages = Math.round((total/30)-1);
+                $.ajax({
+                    type: "get",
+                    url: "/get-alegra/?data="+total,
+                    dataType: "json",
+                    success: function (response) {
+                        // console.log(response)
+                    }
+                });
+            })
         })
-      })
-      .catch(err => { console.error(err); });
-    });
- </script>
- <script> 
-    $(document).ready(function(){
+        .catch(err => { console.error(err); });
+        
         setInterval(consulta, 1000);
 
         function consulta(){
@@ -94,7 +92,7 @@
                 url: "/count-productos",
                 dataType: "json",
                 success: function (response) {
-                    if( response <= 8600 ){
+                    if( response <= total ){
                         $("#prods").text(JSON.parse(response));
                     }
                     else {
@@ -103,7 +101,6 @@
                 }
             });
         }
-    })
-    
-</script>
+        })
+    </script>
 @endsection
