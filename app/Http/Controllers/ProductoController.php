@@ -397,6 +397,8 @@ class ProductoController extends Controller
                             'body' => $body_2
                         ]);
 
+                        // dd( $body_2 );
+
                         if( $response_i ){
                             Session::put('exportados', json_encode($exportados));
 
